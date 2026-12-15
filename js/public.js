@@ -88,6 +88,7 @@
     const taglineSize = Math.max(12, Math.min(28, Number(sc.taglineSize) || 16));
     const addressSize = Math.max(11, Math.min(24, Number(sc.addressSize) || 14));
     const taglineTrim = String(sc.tagline || '').trim();
+    const showAddress = sc.showAddressOnHome !== false && String(sc.address || '').trim() !== '';
 
     el.innerHTML = `
       <div class="hero" style="${heroBgStyle}">
@@ -96,9 +97,9 @@
             <div class="hero-badge">🕌 ${io.escHtml(sc.accreditation)} • Portal Resmi Madrasah</div>
             <h1 style="font-size:clamp(${Math.max(20, Math.round(nameSize * 0.68))}px, 3.3vw, ${nameSize}px);margin-bottom:2px;">${io.escHtml(sc.name)}</h1>
             <div class="hero-title-line"></div>
-            ${taglineTrim ? `<p class="hero-tagline" style="font-size:${taglineSize}px;">${io.escHtml(taglineTrim)}</p>` : ''}
-            <div class="hero-address" style="font-size:${addressSize}px;${taglineTrim ? '' : 'margin-top:2px;'}">📍 ${io.escHtml(sc.address)} - POS: ${io.escHtml(sc.postalCode)}</div>
-            <div class="hero-actions">
+            ${taglineTrim ? `<p class="hero-tagline" style="font-size:${taglineSize}px;${showAddress ? '' : 'margin-bottom:16px;'}">${io.escHtml(taglineTrim)}</p>` : ''}
+            ${showAddress ? `<div class="hero-address" style="font-size:${addressSize}px;${taglineTrim ? '' : 'margin-top:2px;'}">📍 ${io.escHtml(sc.address)} - POS: ${io.escHtml(sc.postalCode)}</div>` : ''}
+            <div class="hero-actions" style="${!taglineTrim && !showAddress ? 'margin-top:12px;' : ''}">
               <button class="btn btn-accent" data-nav="ppdb">📝 Daftar Sekarang</button>
               <button class="btn btn-outline" style="background:rgba(10,36,22,0.55);color:#fff;border-color:rgba(255,255,255,0.48);" data-nav="profile">🏫 Profil Madrasah</button>
             </div>
@@ -571,25 +572,27 @@
       </div>
 
       <div class="container">
-        <div class="grid-4 mb-3">
-          <div class="card card-compact">
-            <div class="text-xs text-muted">Total Pendaftar Saat Ini</div>
-            <strong style="font-size:1.5rem;color:var(--primary);">${total} Siswa</strong>
+        ${ppdb.showSummaryOnPublic !== false ? `
+          <div class="grid-4 mb-3">
+            <div class="card card-compact">
+              <div class="text-xs text-muted">Total Pendaftar Saat Ini</div>
+              <strong style="font-size:1.5rem;color:var(--primary);">${total} Siswa</strong>
+            </div>
+            <div class="card card-compact">
+              <div class="text-xs text-muted">Kuota Penerimaan</div>
+              <strong style="font-size:1.5rem;">${ppdb.quota} Kursi</strong>
+            </div>
+            <div class="card card-compact">
+              <div class="text-xs text-muted">Sisa Kuota Tersedia</div>
+              <strong style="font-size:1.5rem;color:var(--accent);">${remaining} Kursi</strong>
+            </div>
+            <div class="card card-compact">
+              <div class="text-xs text-muted">Keterisian Kuota</div>
+              <strong style="font-size:1.5rem;">${pct}%</strong>
+              <div class="progress-bar mt-1"><div class="progress-fill" style="width:${pct}%"></div></div>
+            </div>
           </div>
-          <div class="card card-compact">
-            <div class="text-xs text-muted">Kuota Penerimaan</div>
-            <strong style="font-size:1.5rem;">${ppdb.quota} Kursi</strong>
-          </div>
-          <div class="card card-compact">
-            <div class="text-xs text-muted">Sisa Kuota Tersedia</div>
-            <strong style="font-size:1.5rem;color:var(--accent);">${remaining} Kursi</strong>
-          </div>
-          <div class="card card-compact">
-            <div class="text-xs text-muted">Keterisian Kuota</div>
-            <strong style="font-size:1.5rem;">${pct}%</strong>
-            <div class="progress-bar mt-1"><div class="progress-fill" style="width:${pct}%"></div></div>
-          </div>
-        </div>
+        ` : ''}
 
         <div class="tab-strip">
           <button class="tab-btn ${ppdbActiveTab === 'form' ? 'active' : ''}" data-ppdb-tab="form">📝 Formulir</button>
@@ -758,7 +761,7 @@
         const prevEl = container.querySelector('#prev-doc-' + key);
         if (prevEl) prevEl.innerHTML = '<span class="text-muted">Memproses file...</span>';
         try {
-          const processed = await io.readAndCompressFile(file, 1100, 0.78);
+          const processed = await io.readAndCompressFile(file, 850, 0.68);
           uploadedDocsDraft[key] = processed;
           if (prevEl) {
             if (processed.dataUrl.startsWith('data:image/')) {
@@ -786,29 +789,13 @@
       }
 
       const fd = new FormData(form);
-      const st = db.getState();
-      const yearPart = (st.ppdbConfig.academicYear.split('/')[0] || '2026');
-      const num = st.ppdbConfig.nextNumber || (st.ppdbApplicants.length + 1);
-      const regNumber = 'PPDB-' + yearPart + '-' + String(num).padStart(4, '0');
-      st.ppdbConfig.nextNumber = num + 1;
-
-      const docRefs = {};
-      const docKeys = Object.keys(uploadedDocsDraft);
-      for (let i = 0; i < docKeys.length; i++) {
-        const dk = docKeys[i];
-        const fileId = 'PPDBDOC_' + regNumber + '_' + dk;
-        await db.saveFile(fileId, uploadedDocsDraft[dk]);
-        docRefs[dk] = { fileId: fileId, name: uploadedDocsDraft[dk].name, type: uploadedDocsDraft[dk].type };
-      }
-
       const getVal = function (k) { return String(fd.get('field_' + k) || '').trim(); };
       const customAnswers = customFields.map(function (cf) {
         return { key: cf.key, label: cf.label, value: getVal(cf.key) };
       });
 
-      const applicant = {
-        id: regNumber,
-        regNumber: regNumber,
+      const draftPhoto = uploadedDocsDraft.foto ? uploadedDocsDraft.foto.dataUrl : '';
+      const rawApplicant = {
         createdAt: new Date().toISOString(),
         track: fd.get('track'),
         status: 'Menunggu Verifikasi',
@@ -834,15 +821,13 @@
           income: getVal('income'),
           guardianName: getVal('guardianName') || '-'
         },
-        customAnswers: customAnswers,
-        documents: docRefs
+        customAnswers: customAnswers
       };
 
-      const draftPhoto = uploadedDocsDraft.foto ? uploadedDocsDraft.foto.dataUrl : '';
-      st.ppdbApplicants.push(applicant);
-      await db.saveState(st);
+      const applicant = await db.registerPPDBApplicant(rawApplicant, uploadedDocsDraft);
+      const st = db.getState();
       uploadedDocsDraft = {};
-      app.toast('Pendaftaran berhasil! Nomor Anda: ' + regNumber, 'success');
+      app.toast('Pendaftaran berhasil! Nomor Anda: ' + applicant.regNumber, 'success');
       renderPPDB();
 
       const showPhoto = st.ppdbConfig.showPhotoOnCard !== false;
@@ -910,13 +895,13 @@
           <div class="form-stack">
             ${ppdb.contacts.map(function (ct) {
               return `
-                <div class="card card-compact" style="box-shadow:none;background:var(--surface-2);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+                <div class="card card-compact" style="box-shadow:none;background:var(--surface-2);display:flex;flex-direction:column;align-items:flex-start;gap:8px;">
                   <div>
                     <strong>${io.escHtml(ct.name)}</strong>
                     <div class="text-xs text-muted">${io.escHtml(ct.role)}</div>
                     <div style="font-weight:700;color:var(--primary);margin-top:2px;">📞 ${io.escHtml(ct.phone)}</div>
                   </div>
-                  <div style="display:flex;gap:6px;">
+                  <div style="display:flex;gap:8px;width:100%;flex-wrap:wrap;">
                     <a class="btn btn-outline btn-sm" href="tel:${io.escHtml(ct.phone)}">Telepon</a>
                     <a class="btn btn-success btn-sm" target="_blank" rel="noopener" href="${io.toWaLink(ct.phone, 'Assalamu\'alaikum, saya ingin bertanya tentang PPDB MTs Tanwirul Qulub.')}">WhatsApp</a>
                   </div>
@@ -982,8 +967,8 @@
         btn.addEventListener('click', async function () {
           const item = state.ppdbApplicants.find(function (x) { return x.id === btn.getAttribute('data-print-card'); });
           if (!item) return;
-          let photoDataUrl = '';
-          if (item.documents && item.documents.foto && item.documents.foto.fileId) {
+          let photoDataUrl = item.inlinePhoto || '';
+          if (!photoDataUrl && item.documents && item.documents.foto && item.documents.foto.fileId) {
             const fObj = await db.getFile(item.documents.foto.fileId);
             if (fObj && fObj.dataUrl) photoDataUrl = fObj.dataUrl;
           }

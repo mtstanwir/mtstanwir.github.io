@@ -969,6 +969,36 @@ tr:hover td { background: #f9fcfa; }
 .mob-nav-btn.active { color: var(--primary); }
 .mob-ppdb-btn.active { color: #b45309; }
 
+.notif-badge-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 800;
+}
+
+.admin-notif-bar {
+  background: linear-gradient(90deg, #b45309, #d97706);
+  color: #fff;
+  padding: 10px 14px;
+  font-size: 0.86rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.25);
+  z-index: 44;
+}
+.admin-notif-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
 /* Responsive Grids & PPDB */
 .grid-2 > *, .grid-3 > *, .grid-4 > *, .ppdb-layout > *, .form-grid > * {
   min-width: 0;

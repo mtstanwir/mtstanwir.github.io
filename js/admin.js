@@ -21,10 +21,11 @@
     }
 
     const state = db.getState();
+    const unreadCnt = typeof app.getUnreadPpdbCount === 'function' ? app.getUnreadPpdbCount() : 0;
     const tabs = [
       { id: 'overview', label: '📊 Ringkasan' },
       { id: 'school', label: '🏫 Profil, Logo & Warna' },
-      { id: 'ppdb', label: '📝 PPDB & Pendaftar' },
+      { id: 'ppdb', label: '📝 PPDB & Pendaftar' + (unreadCnt ? ' (' + unreadCnt + ' Baru)' : '') },
       { id: 'posts', label: '📰 Postingan' },
       { id: 'gallery', label: '📸 Dokumentasi' },
       { id: 'teachers', label: '👨‍🏫 Guru & Wali Kelas' },
@@ -61,6 +62,9 @@
     el.querySelectorAll('[data-adm-tab]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         activeTab = btn.getAttribute('data-adm-tab');
+        if (activeTab === 'ppdb' && typeof app.markAllPpdbSeen === 'function') {
+          app.markAllPpdbSeen();
+        }
         render();
       });
     });
@@ -168,6 +172,12 @@
             <div class="form-group"><label>Ukuran Nama Sekolah (px)</label><input type="number" name="nameSize" min="20" max="64" value="${Number(sc.nameSize) || 38}" /></div>
             <div class="form-group"><label>Ukuran Tagline (px)</label><input type="number" name="taglineSize" min="12" max="28" value="${Number(sc.taglineSize) || 16}" /></div>
             <div class="form-group"><label>Ukuran Alamat (px)</label><input type="number" name="addressSize" min="11" max="24" value="${Number(sc.addressSize) || 14}" /></div>
+            <div class="form-group"><label>Tampilkan Alamat di Halaman Utama?</label>
+              <select name="showAddressOnHome">
+                <option value="1" ${sc.showAddressOnHome !== false ? 'selected' : ''}>Ya, Tampilkan di Beranda</option>
+                <option value="0" ${sc.showAddressOnHome === false ? 'selected' : ''}>Sembunyikan di Beranda</option>
+              </select>
+            </div>
             <div class="form-group"><label>NPSN</label><input name="npsn" value="${io.escHtml(sc.npsn)}" /></div>
             <div class="form-group"><label>Akreditasi</label><input name="accreditation" value="${io.escHtml(sc.accreditation)}" /></div>
             <div class="form-group"><label>Kepala Madrasah</label><input name="headmaster" value="${io.escHtml(sc.headmaster)}" /></div>
@@ -328,6 +338,7 @@
       st.school.nameSize = Math.max(20, Math.min(64, Number(fd.get('nameSize')) || 38));
       st.school.taglineSize = Math.max(12, Math.min(28, Number(fd.get('taglineSize')) || 16));
       st.school.addressSize = Math.max(11, Math.min(24, Number(fd.get('addressSize')) || 14));
+      st.school.showAddressOnHome = fd.get('showAddressOnHome') !== '0';
       st.school.npsn = String(fd.get('npsn') || '').trim();
       st.school.accreditation = String(fd.get('accreditation') || '').trim();
       st.school.headmaster = String(fd.get('headmaster') || '').trim();
@@ -460,6 +471,12 @@
                 <option value="0" ${ppdb.showPhotoOnCard === false ? 'selected' : ''}>Tidak (Logo Madrasah Saja)</option>
               </select>
             </div>
+            <div class="form-group"><label>Tampilkan Ringkasan Pendaftar di Halaman Umum?</label>
+              <select name="showSummaryOnPublic">
+                <option value="1" ${ppdb.showSummaryOnPublic !== false ? 'selected' : ''}>Ya, Tampilkan di Halaman PPDB</option>
+                <option value="0" ${ppdb.showSummaryOnPublic === false ? 'selected' : ''}>Sembunyikan dari Halaman Umum</option>
+              </select>
+            </div>
             <div class="form-group full"><label>Jadwal Pendaftaran</label><input name="scheduleText" value="${io.escHtml(ppdb.scheduleText)}" /></div>
             <div class="form-group full"><label>Jalur Penerimaan (pisahkan koma)</label><input name="tracks" value="${io.escHtml(ppdb.tracks.join(', '))}" /></div>
             <div class="form-group full"><label>Persyaratan Pendaftaran (1 baris per syarat)</label><textarea name="requirements">${io.escHtml(ppdb.requirements.join('\n'))}</textarea></div>
@@ -584,6 +601,7 @@
       st.ppdbConfig.academicYear = String(fd.get('academicYear') || '').trim();
       st.ppdbConfig.isOpen = fd.get('isOpen') === '1';
       st.ppdbConfig.showPhotoOnCard = fd.get('showPhotoOnCard') === '1';
+      st.ppdbConfig.showSummaryOnPublic = fd.get('showSummaryOnPublic') === '1';
       st.ppdbConfig.quota = Math.max(1, Number(fd.get('quota')) || 100);
       st.ppdbConfig.scheduleText = String(fd.get('scheduleText') || '').trim();
       st.ppdbConfig.tracks = String(fd.get('tracks') || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean);
@@ -713,8 +731,8 @@
         const st = db.getState();
         const a = st.ppdbApplicants.find(function (x) { return x.id === btn.getAttribute('data-card-app'); });
         if (!a) return;
-        let photoDataUrl = '';
-        if (a.documents && a.documents.foto && a.documents.foto.fileId) {
+        let photoDataUrl = a.inlinePhoto || '';
+        if (!photoDataUrl && a.documents && a.documents.foto && a.documents.foto.fileId) {
           const fObj = await db.getFile(a.documents.foto.fileId);
           if (fObj && fObj.dataUrl) photoDataUrl = fObj.dataUrl;
         }
@@ -732,7 +750,7 @@
         const item = st.ppdbApplicants.find(function (x) { return x.id === id; });
         if (item) {
           item.status = sel.value;
-          await db.saveState(st);
+          await db.saveState(st, { immediateCloud: true });
           app.toast('Status ' + item.regNumber + ' diubah menjadi ' + sel.value, 'success');
         }
       });
@@ -822,7 +840,7 @@
         if (!confirm('Hapus data pendaftar ini?')) return;
         const st = db.getState();
         st.ppdbApplicants = st.ppdbApplicants.filter(function (x) { return x.id !== btn.getAttribute('data-del-app'); });
-        await db.saveState(st);
+        await db.saveState(st, { immediateCloud: true });
         app.toast('Pendaftar dihapus.', 'success');
         render();
       });
@@ -2258,22 +2276,35 @@
           </div>
 
           <form id="adm-sync-form" class="card form-stack">
-            <h3 style="margin:0;color:var(--primary-dark);">Sinkronisasi Cloud (Siap Multi-Perangkat &amp; Android)</h3>
-            <p class="text-xs text-muted">Opsional: hubungkan ke Google Apps Script Web App atau Supabase REST API agar data antar HP Android guru &amp; siswa tersinkron real-time.</p>
+            <h3 style="margin:0;color:var(--primary-dark);">🔄 Sinkronisasi Real-Time Antar Perangkat</h3>
+            <p class="text-xs text-muted" style="margin:0;">Website ini sudah terhubung otomatis ke <strong>Firebase Realtime Database MTs Tanwirul Qulub</strong> (<code>mtstanwir-default-rtdb.firebaseio.com</code>), sehingga setiap pengunjung dari HP mana pun langsung terhubung &amp; memicu notifikasi Admin secara real-time tanpa perlu membagikan file konfigurasi.</p>
             <div class="form-grid">
-              <div class="form-group"><label>Aktifkan Cloud Sync</label>
-                <select name="enabled"><option value="0" ${!sync.enabled ? 'selected' : ''}>Tidak (Lokal IndexedDB)</option><option value="1" ${sync.enabled ? 'selected' : ''}>Ya</option></select>
+              <div class="form-group"><label>Aktifkan Real-Time Sync</label>
+                <select name="enabled"><option value="0" ${!sync.enabled ? 'selected' : ''}>Tidak (Lokal Perangkat)</option><option value="1" ${sync.enabled ? 'selected' : ''}>Ya, Aktifkan Real-Time</option></select>
               </div>
-              <div class="form-group"><label>Provider</label>
-                <select name="provider"><option value="gas" ${sync.provider === 'gas' ? 'selected' : ''}>Google Apps Script</option><option value="supabase" ${sync.provider === 'supabase' ? 'selected' : ''}>Supabase REST</option></select>
+              <div class="form-group"><label>Server Database Cloud</label>
+                <select name="provider">
+                  <option value="firebase" ${sync.provider === 'firebase' ? 'selected' : ''}>Firebase Realtime DB (Tercepat / SSE)</option>
+                  <option value="gas" ${sync.provider === 'gas' ? 'selected' : ''}>Google Apps Script (Google Sheets)</option>
+                  <option value="supabase" ${sync.provider === 'supabase' ? 'selected' : ''}>Supabase REST API</option>
+                </select>
               </div>
-              <div class="form-group full"><label>Endpoint URL</label><input name="endpointUrl" value="${io.escHtml(sync.endpointUrl || '')}" placeholder="https://script.google.com/macros/s/.../exec" /></div>
-              <div class="form-group full"><label>API Key (jika Supabase)</label><input name="apiKey" value="${io.escHtml(sync.apiKey || '')}" /></div>
+              <div class="form-group full"><label>URL Database / Endpoint</label><input name="endpointUrl" value="${io.escHtml(sync.endpointUrl || '')}" placeholder="Contoh Firebase: https://namaprojek-default-rtdb.firebaseio.com" /></div>
+              <div class="form-group full"><label>Secret / API Key (Opsional untuk Firebase, wajib untuk Supabase)</label><input name="apiKey" value="${io.escHtml(sync.apiKey || '')}" /></div>
             </div>
+            <label style="display:flex;align-items:center;gap:8px;font-size:.85rem;"><input type="checkbox" name="autoSync" ${sync.autoSync !== false ? 'checked' : ''} style="width:auto;min-height:auto;" /> Sinkron otomatis setiap ada pendaftaran PPDB / perubahan data</label>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <button type="submit" class="btn btn-primary btn-sm">Simpan Config</button>
-              <button type="button" class="btn btn-outline btn-sm" id="adm-sync-push">⬆ Push ke Cloud</button>
-              <button type="button" class="btn btn-outline btn-sm" id="adm-sync-pull">⬇ Pull dari Cloud</button>
+              <button type="submit" class="btn btn-primary btn-sm">💾 Simpan &amp; Aktifkan Real-Time</button>
+              <button type="button" class="btn btn-outline btn-sm" id="adm-sync-push">⬆ Push Sekarang</button>
+              <button type="button" class="btn btn-outline btn-sm" id="adm-sync-pull">⬇ Pull Sekarang</button>
+              <button type="button" class="btn btn-accent btn-sm" id="adm-notif-perm">🔔 Aktifkan Notifikasi HP/Browser</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="adm-copy-gas">📋 Salin Script GAS</button>
+            </div>
+            ${sync.lastSyncAt ? `<div class="text-xs text-muted">Terakhir sinkron: ${io.formatDate(sync.lastSyncAt)}</div>` : ''}
+            <div class="alert alert-info" style="font-size:.78rem;">
+              <strong>Status Koneksi Otomatis:</strong><br>
+              • <strong>Firebase Realtime Database (Aktif Bawaan):</strong> Semua pengunjung &amp; HP yang membuka website ini otomatis tersinkron ke <code>https://mtstanwir-default-rtdb.firebaseio.com</code> termasuk berkas dokumen PPDB tanpa perlu membagi konfigurasi.<br>
+              • <strong>Catatan Rules Firebase:</strong> Jika Anda memilih <em>Start in test mode</em> saat membuat database, pastikan masa berlaku Rules di <em>Firebase Console → Realtime Database → Rules</em> belum kedaluwarsa (perpanjang/atur <code>.read</code> dan <code>.write</code> sesuai kebutuhan sekolah).
             </div>
           </form>
         </div>
@@ -2371,14 +2402,54 @@
         provider: fd.get('provider'),
         endpointUrl: String(fd.get('endpointUrl') || '').trim(),
         apiKey: String(fd.get('apiKey') || '').trim(),
+        autoSync: fd.get('autoSync') === 'on',
         lastSyncAt: sync.lastSyncAt || ''
       };
-      await db.saveState(st);
-      app.toast('Konfigurasi sinkronisasi cloud disimpan.', 'success');
+      await db.saveState(st, { skipCloud: true });
+      db.startRealtimeSync();
+      if (st.meta.cloudSync.enabled && st.meta.cloudSync.endpointUrl) {
+        try {
+          await db.syncToCloud();
+          app.toast('Real-Time Sync aktif & database awal berhasil dikirim ke Cloud!', 'success');
+        } catch (err) {
+          app.toast('Config disimpan, namun gagal push awal: ' + err.message, 'warning');
+        }
+      } else {
+        app.toast('Konfigurasi sinkronisasi cloud disimpan.', 'success');
+      }
+      render();
+    });
+
+    body.querySelector('#adm-notif-perm').addEventListener('click', function () {
+      if (typeof app.requestNotifPermission === 'function') app.requestNotifPermission();
+    });
+
+    body.querySelector('#adm-copy-gas').addEventListener('click', async function () {
+      const gasCode = [
+        'function doGet(e) {',
+        '  var props = PropertiesService.getScriptProperties();',
+        '  var raw = props.getProperty("MTSTQ_STATE") || "{}";',
+        '  return ContentService.createTextOutput(raw).setMimeType(ContentService.MimeType.JSON);',
+        '}',
+        'function doPost(e) {',
+        '  var body = JSON.parse(e.postData.contents);',
+        '  var props = PropertiesService.getScriptProperties();',
+        '  if (body && body.state) {',
+        '    props.setProperty("MTSTQ_STATE", JSON.stringify(body.state));',
+        '  }',
+        '  return ContentService.createTextOutput(JSON.stringify({ ok: true })).setMimeType(ContentService.MimeType.JSON);',
+        '}'
+      ].join('\n');
+      try {
+        await navigator.clipboard.writeText(gasCode);
+        app.toast('Kode Google Apps Script disalin ke clipboard!', 'success');
+      } catch (err) {
+        app.openModal('Salin Kode Google Apps Script', `<pre style="white-space:pre-wrap;font-size:.8rem;background:#f8fafc;padding:10px;border-radius:8px;">${io.escHtml(gasCode)}</pre>`);
+      }
     });
 
     body.querySelector('#adm-sync-push').addEventListener('click', async function () {
-      try { await db.syncToCloud(); app.toast('Push database ke Cloud berhasil!', 'success'); }
+      try { await db.syncToCloud(); app.toast('Push database ke Cloud berhasil!', 'success'); render(); }
       catch (err) { app.toast(err.message, 'error'); }
     });
     body.querySelector('#adm-sync-pull').addEventListener('click', async function () {
@@ -2387,5 +2458,8 @@
     });
   }
 
-  global.MTsAdmin = { render: render };
+  global.MTsAdmin = {
+    render: render,
+    setActiveTab: function (tabId) { activeTab = tabId; }
+  };
 })(window);

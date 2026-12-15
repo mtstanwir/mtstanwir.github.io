@@ -203,26 +203,31 @@
     ];
   }
 
+  const DEFAULT_FIREBASE_URL = 'https://mtstanwir-default-rtdb.firebaseio.com';
+  const DEFAULT_CLOUD_SYNC = {
+    enabled: true,
+    provider: 'firebase', // 'firebase' | 'gas' | 'supabase'
+    endpointUrl: DEFAULT_FIREBASE_URL,
+    apiKey: '',
+    autoSync: true,
+    lastSyncAt: ''
+  };
+
   function createSeedData() {
     const today = new Date().toISOString().slice(0, 10);
     return {
       meta: {
-        schemaVersion: 4,
-        appVersion: '1.3.0',
+        schemaVersion: 6,
+        appVersion: '1.5.0',
         lastUpdated: new Date().toISOString(),
-        cloudSync: {
-          enabled: false,
-          provider: 'gas', // 'gas' | 'supabase'
-          endpointUrl: '',
-          apiKey: '',
-          lastSyncAt: ''
-        }
+        cloudSync: Object.assign({}, DEFAULT_CLOUD_SYNC)
       },
       theme: Object.assign({}, DEFAULT_THEME),
       visibility: JSON.parse(JSON.stringify(DEFAULT_VISIBILITY)),
       school: {
         name: 'MTs Tanwirul Qulub',
         tagline: 'Mencetak Generasi Qur’ani, Berakhlakul Karimah, Cerdas, dan Terampil',
+        showAddressOnHome: true,
         nameSize: 38,
         taglineSize: 16,
         addressSize: 14,
@@ -258,6 +263,7 @@
         pageTitle: 'PPDB Online MTs Tanwirul Qulub',
         academicYear: '2026/2027',
         isOpen: true,
+        showSummaryOnPublic: true,
         scheduleText: 'Gelombang 1: 1 Januari – 31 Maret 2026 | Gelombang 2: 1 April – 15 Juli 2026',
         quota: 120,
         tracks: ['Reguler', 'Prestasi Akademik/Non-Akademik', 'Tahfidz Al-Qur’an', 'Afirmasi / Yatim'],
@@ -886,12 +892,12 @@
     if (!loaded || !loaded.school || !loaded.users) {
       loaded = createSeedData();
       await saveState(loaded);
-    } else if (!loaded.meta || (loaded.meta.schemaVersion || 1) < 4) {
+    } else if (!loaded.meta || (loaded.meta.schemaVersion || 1) < 6) {
       const fresh = createSeedData();
       loaded.meta = loaded.meta || {};
       const prevVer = loaded.meta.schemaVersion || 1;
-      loaded.meta.schemaVersion = 4;
-      loaded.meta.appVersion = '1.3.0';
+      loaded.meta.schemaVersion = 6;
+      loaded.meta.appVersion = '1.5.0';
       if (prevVer < 2) {
         if (!loaded.school.heroBg) loaded.school.heroBg = fresh.school.heroBg;
         loaded.posts = (loaded.posts || []).map(function (p) {
@@ -907,10 +913,12 @@
       }
       loaded.theme = Object.assign({}, DEFAULT_THEME, loaded.theme || {});
       if (!loaded.visibility) loaded.visibility = JSON.parse(JSON.stringify(DEFAULT_VISIBILITY));
+      if (typeof loaded.school.showAddressOnHome === 'undefined') loaded.school.showAddressOnHome = true;
       if (typeof loaded.school.nameSize === 'undefined') loaded.school.nameSize = 38;
       if (typeof loaded.school.taglineSize === 'undefined') loaded.school.taglineSize = 16;
       if (typeof loaded.school.addressSize === 'undefined') loaded.school.addressSize = 14;
       if (!loaded.ppdbConfig.pageTitle) loaded.ppdbConfig.pageTitle = 'PPDB Online ' + (loaded.school.name || 'MTs Tanwirul Qulub');
+      if (typeof loaded.ppdbConfig.showSummaryOnPublic === 'undefined') loaded.ppdbConfig.showSummaryOnPublic = true;
       if (typeof loaded.ppdbConfig.showPhotoOnCard === 'undefined') loaded.ppdbConfig.showPhotoOnCard = true;
       if (!Array.isArray(loaded.ppdbConfig.formFields) || !loaded.ppdbConfig.formFields.length) {
         loaded.ppdbConfig.formFields = getDefaultPpdbFormFields();
@@ -918,14 +926,85 @@
       loaded.ppdbConfig.requiredDocs = (loaded.ppdbConfig.requiredDocs || fresh.ppdbConfig.requiredDocs).map(function (d) {
         return Object.assign({ enabled: true }, d);
       });
-      await saveState(loaded);
+      if (!loaded.meta.cloudSync || !loaded.meta.cloudSync.endpointUrl) {
+        loaded.meta.cloudSync = Object.assign({}, DEFAULT_CLOUD_SYNC);
+      } else if (typeof loaded.meta.cloudSync.autoSync === 'undefined') {
+        loaded.meta.cloudSync.autoSync = true;
+      }
+      await saveState(loaded, { skipCloud: true });
     }
 
     currentState = loaded;
+    initBroadcastChannel();
     return currentState;
   }
 
-  async function saveState(nextState) {
+  let bc = null;
+  const SYNC_PING_KEY = 'mtstq_realtime_ping_v1';
+  const realtimeListeners = [];
+  let pushTimer = null;
+  let pollTimer = null;
+  let firebaseSource = null;
+
+  function notifyListeners(payload) {
+    realtimeListeners.forEach(function (fn) {
+      try { fn(payload); } catch (e) { /* ignore */ }
+    });
+  }
+
+  function onRealtimeUpdate(fn) {
+    if (typeof fn === 'function') realtimeListeners.push(fn);
+  }
+
+  function initBroadcastChannel() {
+    if (bc) return;
+    if (global.BroadcastChannel) {
+      try {
+        bc = new global.BroadcastChannel('mtstq_realtime_v1');
+        bc.onmessage = function (ev) {
+          if (!ev || !ev.data || ev.data.type !== 'state_updated') return;
+          reloadFromLocalAndNotify(ev.data.newApplicants || [], 'local_tab');
+        };
+      } catch (e) { /* ignore */ }
+    }
+    global.addEventListener('storage', function (ev) {
+      if (ev.key === SYNC_PING_KEY && ev.newValue) {
+        try {
+          const info = JSON.parse(ev.newValue);
+          reloadFromLocalAndNotify(info.newApplicants || [], 'local_tab');
+        } catch (e) { /* ignore */ }
+      }
+    });
+  }
+
+  async function reloadFromLocalAndNotify(hintApplicants, source) {
+    const prevIds = new Set(((currentState && currentState.ppdbApplicants) || []).map(function (a) { return a.id; }));
+    let fresh = await idbGet(STORE_STATE, STATE_KEY);
+    if (!fresh) {
+      try {
+        const lsRaw = global.localStorage.getItem(LS_FALLBACK_KEY);
+        if (lsRaw) fresh = JSON.parse(lsRaw);
+      } catch (e) { /* ignore */ }
+    }
+    if (!fresh || !fresh.school) return;
+    currentState = fresh;
+    const added = (fresh.ppdbApplicants || []).filter(function (a) { return !prevIds.has(a.id); });
+    const addedList = added.length ? added : hintApplicants;
+    notifyListeners({ source: source || 'local', addedApplicants: addedList });
+  }
+
+  function broadcastLocalUpdate(newApplicants) {
+    const msg = { type: 'state_updated', at: Date.now(), newApplicants: newApplicants || [] };
+    if (bc) {
+      try { bc.postMessage(msg); } catch (e) { /* ignore */ }
+    }
+    try {
+      global.localStorage.setItem(SYNC_PING_KEY, JSON.stringify(msg));
+    } catch (e) { /* ignore */ }
+  }
+
+  async function saveState(nextState, opts) {
+    opts = opts || {};
     if (nextState) currentState = nextState;
     if (!currentState) return false;
     currentState.meta = currentState.meta || {};
@@ -936,6 +1015,20 @@
         global.localStorage.setItem(LS_FALLBACK_KEY, JSON.stringify(currentState));
       } catch (e) { /* ignore quota */ }
     }
+    if (!opts.skipBroadcast) {
+      broadcastLocalUpdate(opts.newApplicants || []);
+    }
+    const cfg = currentState.meta.cloudSync;
+    if (!opts.skipCloud && cfg && cfg.enabled && cfg.endpointUrl && cfg.autoSync !== false) {
+      if (opts.immediateCloud) {
+        syncToCloud().catch(function () { /* silent retry on next sync */ });
+      } else {
+        clearTimeout(pushTimer);
+        pushTimer = setTimeout(function () {
+          syncToCloud().catch(function () { /* ignore background sync error */ });
+        }, 350);
+      }
+    }
     return true;
   }
 
@@ -943,12 +1036,24 @@
     return currentState;
   }
 
-  async function saveFile(fileId, filePayload) {
+  let firebasePpdbSource = null;
+
+  async function saveFile(fileId, filePayload, syncCloudDoc) {
     const ok = await idbPut(STORE_FILES, fileId, filePayload);
     if (!ok) {
       try {
         global.localStorage.setItem('mtstq_file_' + fileId, JSON.stringify(filePayload));
       } catch (e) { /* ignore */ }
+    }
+    const cfg = currentState && currentState.meta && currentState.meta.cloudSync;
+    if (syncCloudDoc && cfg && cfg.enabled && cfg.provider === 'firebase' && cfg.endpointUrl && navigator.onLine !== false) {
+      try {
+        await fetch(buildFirebaseNodeUrl(cfg, '/ppdbDocs/' + encodeURIComponent(fileId) + '.json'), {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(filePayload)
+        });
+      } catch (e) { /* ignore if offline */ }
     }
     return fileId;
   }
@@ -961,6 +1066,21 @@
         const raw = global.localStorage.getItem('mtstq_file_' + fileId);
         if (raw) res = JSON.parse(raw);
       } catch (e) { /* ignore */ }
+    }
+    if (!res) {
+      const cfg = currentState && currentState.meta && currentState.meta.cloudSync;
+      if (cfg && cfg.enabled && cfg.provider === 'firebase' && cfg.endpointUrl && navigator.onLine !== false) {
+        try {
+          const resp = await fetch(buildFirebaseNodeUrl(cfg, '/ppdbDocs/' + encodeURIComponent(fileId) + '.json'), { cache: 'no-store' });
+          if (resp.ok) {
+            const remoteFile = await resp.json();
+            if (remoteFile && remoteFile.dataUrl) {
+              res = remoteFile;
+              await idbPut(STORE_FILES, fileId, res);
+            }
+          }
+        } catch (e) { /* ignore */ }
+      }
     }
     return res;
   }
@@ -1036,62 +1156,265 @@
     } catch (e) { /* ignore */ }
   }
 
-  // Optional Cloud Sync (Google Apps Script Web App or Supabase REST)
+  function buildFirebaseNodeUrl(cfg, nodePath) {
+    let base = String(cfg.endpointUrl || DEFAULT_FIREBASE_URL).trim().replace(/\/+$/, '');
+    if (base.endsWith('/mtstq_state.json')) base = base.slice(0, -'/mtstq_state.json'.length);
+    else if (base.endsWith('.json')) base = base.slice(0, -'.json'.length);
+    let url = base + (nodePath || '/mtstq_state.json');
+    if (cfg.apiKey) url += (url.indexOf('?') >= 0 ? '&' : '?') + 'auth=' + encodeURIComponent(cfg.apiKey);
+    return url;
+  }
+
+  function buildFirebaseUrl(cfg) {
+    return buildFirebaseNodeUrl(cfg, '/mtstq_state.json');
+  }
+
+  function normalizeApplicantsMapToArray(mapObj) {
+    if (!mapObj || typeof mapObj !== 'object') return [];
+    const list = Array.isArray(mapObj) ? mapObj.filter(Boolean) : Object.values(mapObj).filter(Boolean);
+    return list.sort(function (a, b) {
+      return String(a.regNumber || a.id || '').localeCompare(String(b.regNumber || b.id || ''));
+    });
+  }
+
+  function mergeIncomingState(incoming, opts) {
+    opts = opts || {};
+    const prevIds = new Set(((currentState && currentState.ppdbApplicants) || []).map(function (a) { return a.id; }));
+    const incomingApps = Array.isArray(incoming.ppdbApplicants) ? incoming.ppdbApplicants : [];
+    const incomingIds = new Set(incomingApps.map(function (a) { return a.id; }));
+    const addedApplicants = incomingApps.filter(function (a) { return !prevIds.has(a.id); });
+
+    const localOnly = ((currentState && currentState.ppdbApplicants) || []).filter(function (a) {
+      return !incomingIds.has(a.id);
+    });
+    const localUpdated = String((currentState && currentState.meta && currentState.meta.lastUpdated) || '');
+    const remoteUpdated = String((incoming && incoming.meta && incoming.meta.lastUpdated) || '');
+
+    if (opts.forceAccept || remoteUpdated >= localUpdated || addedApplicants.length > 0) {
+      if (!opts.authoritativeApplicants && localOnly.length > 0 && localUpdated > remoteUpdated) {
+        incoming.ppdbApplicants = incomingApps.concat(localOnly);
+      }
+      currentState = incoming;
+      return { changed: true, addedApplicants: addedApplicants };
+    }
+    return { changed: false, addedApplicants: [] };
+  }
+
+  // Real-Time Cloud Sync (Firebase Realtime DB SSE, Google Apps Script, or Supabase REST)
   async function syncToCloud() {
     const cfg = currentState && currentState.meta && currentState.meta.cloudSync;
     if (!cfg || !cfg.enabled || !cfg.endpointUrl) {
       throw new Error('Sinkronisasi Cloud belum diaktifkan atau URL endpoint masih kosong.');
     }
-    const payload = {
-      action: 'upsert_state',
-      updatedAt: new Date().toISOString(),
-      state: currentState
-    };
-    const headers = { 'Content-Type': 'application/json' };
-    if (cfg.provider === 'supabase' && cfg.apiKey) {
-      headers['apikey'] = cfg.apiKey;
-      headers['Authorization'] = 'Bearer ' + cfg.apiKey;
-      headers['Prefer'] = 'resolution=merge-duplicates';
+    const nowIso = new Date().toISOString();
+    let res;
+    if (cfg.provider === 'firebase') {
+      const stateUrl = buildFirebaseNodeUrl(cfg, '/mtstq_state.json');
+      const appsUrl = buildFirebaseNodeUrl(cfg, '/ppdbApplicants.json');
+      const appsMap = {};
+      (currentState.ppdbApplicants || []).forEach(function (a) {
+        if (a && (a.regNumber || a.id)) appsMap[a.regNumber || a.id] = a;
+      });
+      const r1 = await fetch(stateUrl, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(currentState)
+      });
+      const r2 = await fetch(appsUrl, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(appsMap)
+      });
+      res = r1.ok ? r2 : r1;
+    } else if (cfg.provider === 'supabase') {
+      const headers = { 'Content-Type': 'application/json' };
+      if (cfg.apiKey) {
+        headers['apikey'] = cfg.apiKey;
+        headers['Authorization'] = 'Bearer ' + cfg.apiKey;
+        headers['Prefer'] = 'resolution=merge-duplicates';
+      }
+      res = await fetch(cfg.endpointUrl, {
+        method: 'POST',
+        headers: headers,
+        body: JSON.stringify({ id: 'main_data', data: currentState, updated_at: nowIso })
+      });
+    } else {
+      // Google Apps Script: use text/plain to avoid CORS preflight failure
+      res = await fetch(cfg.endpointUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action: 'upsert_state', updatedAt: nowIso, state: currentState })
+      });
     }
-    const res = await fetch(cfg.endpointUrl, {
-      method: 'POST',
-      headers: headers,
-      body: JSON.stringify(cfg.provider === 'supabase' ? { id: 'main_data', data: currentState, updated_at: payload.updatedAt } : payload)
-    });
     if (!res.ok) {
       throw new Error('Gagal sinkronisasi ke server (' + res.status + ')');
     }
-    currentState.meta.cloudSync.lastSyncAt = new Date().toISOString();
-    await saveState();
+    currentState.meta.cloudSync.lastSyncAt = nowIso;
+    await saveState(currentState, { skipCloud: true, skipBroadcast: true });
     return true;
   }
 
-  async function pullFromCloud() {
+  async function pullFromCloud(silent) {
     const cfg = currentState && currentState.meta && currentState.meta.cloudSync;
     if (!cfg || !cfg.enabled || !cfg.endpointUrl) {
+      if (silent) return null;
       throw new Error('Sinkronisasi Cloud belum diaktifkan atau URL endpoint masih kosong.');
     }
+
+    if (cfg.provider === 'firebase') {
+      const [resState, resApps] = await Promise.all([
+        fetch(buildFirebaseNodeUrl(cfg, '/mtstq_state.json'), { cache: 'no-store' }),
+        fetch(buildFirebaseNodeUrl(cfg, '/ppdbApplicants.json'), { cache: 'no-store' })
+      ]);
+      if (!resState.ok) {
+        if (silent) return null;
+        throw new Error('Gagal mengambil data dari Firebase (' + resState.status + ')');
+      }
+      const remoteState = await resState.json();
+      const remoteAppsMap = resApps.ok ? await resApps.json() : null;
+
+      // If Firebase is completely blank, initialize it once with current seed/local state
+      if (!remoteState && !remoteAppsMap) {
+        try { await syncToCloud(); } catch (e) { /* ignore */ }
+        return currentState;
+      }
+
+      const baseState = (remoteState && remoteState.school && remoteState.users)
+        ? remoteState
+        : JSON.parse(JSON.stringify(currentState));
+
+      let appsChanged = false;
+      if (remoteAppsMap) {
+        const atomicApps = normalizeApplicantsMapToArray(remoteAppsMap);
+        baseState.ppdbApplicants = atomicApps;
+        appsChanged = true;
+      }
+
+      const result = mergeIncomingState(baseState, { forceAccept: appsChanged, authoritativeApplicants: Boolean(remoteAppsMap) });
+      if (result.changed) {
+        currentState.meta.cloudSync.lastSyncAt = new Date().toISOString();
+        await saveState(currentState, { skipCloud: true, newApplicants: result.addedApplicants });
+        notifyListeners({ source: 'cloud', addedApplicants: result.addedApplicants });
+      }
+      return currentState;
+    }
+
     const headers = {};
     let url = cfg.endpointUrl;
     if (cfg.provider === 'supabase' && cfg.apiKey) {
       headers['apikey'] = cfg.apiKey;
       headers['Authorization'] = 'Bearer ' + cfg.apiKey;
     } else if (cfg.provider === 'gas') {
-      url += (url.indexOf('?') >= 0 ? '&' : '?') + 'action=get_state';
+      url += (url.indexOf('?') >= 0 ? '&' : '?') + 'action=get_state&t=' + Date.now();
     }
-    const res = await fetch(url, { method: 'GET', headers: headers });
+    const res = await fetch(url, { method: 'GET', headers: headers, cache: 'no-store' });
     if (!res.ok) {
+      if (silent) return null;
       throw new Error('Gagal mengambil data dari server (' + res.status + ')');
     }
     const json = await res.json();
-    const incoming = Array.isArray(json) ? (json[0] && json[0].data) : (json.state || json.data || json);
+    const incoming = Array.isArray(json) ? (json[0] && json[0].data) : (json && (json.state || json.data || json));
     if (!incoming || !incoming.school || !incoming.users) {
+      if (silent) return null;
       throw new Error('Respons server tidak berisi struktur database yang valid.');
     }
-    currentState = incoming;
-    currentState.meta.cloudSync.lastSyncAt = new Date().toISOString();
-    await saveState();
+    const result = mergeIncomingState(incoming);
+    if (result.changed) {
+      currentState.meta.cloudSync.lastSyncAt = new Date().toISOString();
+      await saveState(currentState, { skipCloud: true, newApplicants: result.addedApplicants });
+      notifyListeners({ source: 'cloud', addedApplicants: result.addedApplicants });
+    }
     return currentState;
+  }
+
+  function stopRealtimeSync() {
+    if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+    if (firebaseSource) { try { firebaseSource.close(); } catch (e) { /* ignore */ } firebaseSource = null; }
+    if (firebasePpdbSource) { try { firebasePpdbSource.close(); } catch (e) { /* ignore */ } firebasePpdbSource = null; }
+  }
+
+  function startRealtimeSync() {
+    stopRealtimeSync();
+    const cfg = currentState && currentState.meta && currentState.meta.cloudSync;
+    if (!cfg || !cfg.enabled || !cfg.endpointUrl) return;
+
+    // Immediate pull on start
+    pullFromCloud(true).catch(function () { /* ignore */ });
+
+    // True SSE streams on Firebase Realtime Database (both state & atomic ppdbApplicants)
+    if (cfg.provider === 'firebase' && global.EventSource) {
+      try {
+        firebaseSource = new global.EventSource(buildFirebaseNodeUrl(cfg, '/mtstq_state.json'));
+        firebaseSource.addEventListener('put', function () { pullFromCloud(true); });
+        firebaseSource.addEventListener('patch', function () { pullFromCloud(true); });
+
+        firebasePpdbSource = new global.EventSource(buildFirebaseNodeUrl(cfg, '/ppdbApplicants.json'));
+        firebasePpdbSource.addEventListener('put', function () { pullFromCloud(true); });
+        firebasePpdbSource.addEventListener('patch', function () { pullFromCloud(true); });
+      } catch (e) { /* fallback to polling */ }
+    }
+
+    // Periodic sync polling (5s for GAS/Supabase, 10s safety fallback for Firebase)
+    const intervalMs = cfg.provider === 'firebase' ? 10000 : 5000;
+    pollTimer = setInterval(function () {
+      if (navigator.onLine === false) return;
+      pullFromCloud(true).catch(function () { /* ignore */ });
+    }, intervalMs);
+  }
+
+  // Register a new PPDB applicant safely across devices (atomic Firebase write or pull->append->push)
+  async function registerPPDBApplicant(applicant, uploadedFilesMap) {
+    const cfg = currentState && currentState.meta && currentState.meta.cloudSync;
+    if (cfg && cfg.enabled && cfg.endpointUrl && navigator.onLine !== false) {
+      try { await pullFromCloud(true); } catch (e) { /* ignore offline */ }
+    }
+    const st = currentState;
+    const yearPart = (st.ppdbConfig.academicYear.split('/')[0] || '2026');
+    const maxExistingNum = (st.ppdbApplicants || []).reduce(function (mx, a) {
+      const m = String(a.regNumber || '').match(/(\d+)$/);
+      return Math.max(mx, m ? parseInt(m[1], 10) : 0);
+    }, 0);
+    const num = Math.max(st.ppdbConfig.nextNumber || 1, maxExistingNum + 1);
+    const regNumber = 'PPDB-' + yearPart + '-' + String(num).padStart(4, '0');
+    st.ppdbConfig.nextNumber = num + 1;
+
+    applicant.id = regNumber;
+    applicant.regNumber = regNumber;
+    const docRefs = {};
+    const docKeys = Object.keys(uploadedFilesMap || {});
+    for (let i = 0; i < docKeys.length; i++) {
+      const dk = docKeys[i];
+      const fileId = 'PPDBDOC_' + regNumber + '_' + dk;
+      await saveFile(fileId, uploadedFilesMap[dk], true);
+      docRefs[dk] = { fileId: fileId, name: uploadedFilesMap[dk].name, type: uploadedFilesMap[dk].type };
+    }
+    if (uploadedFilesMap && uploadedFilesMap.foto && uploadedFilesMap.foto.dataUrl) {
+      applicant.inlinePhoto = uploadedFilesMap.foto.dataUrl;
+    }
+    applicant.documents = docRefs;
+    st.ppdbApplicants.push(applicant);
+
+    if (cfg && cfg.enabled && cfg.provider === 'firebase' && cfg.endpointUrl && navigator.onLine !== false) {
+      // Atomic per-applicant write so unknown visitors never overwrite Admin settings or concurrent registrants
+      await saveState(st, { skipCloud: true, newApplicants: [applicant] });
+      try {
+        await fetch(buildFirebaseNodeUrl(cfg, '/ppdbApplicants/' + encodeURIComponent(regNumber) + '.json'), {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(applicant)
+        });
+        await fetch(buildFirebaseNodeUrl(cfg, '/mtstq_state/ppdbConfig/nextNumber.json'), {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(st.ppdbConfig.nextNumber)
+        });
+      } catch (e) { /* will sync on retry */ }
+    } else {
+      await saveState(st, { immediateCloud: true, newApplicants: [applicant] });
+    }
+
+    notifyListeners({ source: 'local_submit', addedApplicants: [applicant] });
+    return applicant;
   }
 
   function uid(prefix) {
@@ -1114,6 +1437,10 @@
     clearSession: clearSession,
     syncToCloud: syncToCloud,
     pullFromCloud: pullFromCloud,
+    startRealtimeSync: startRealtimeSync,
+    stopRealtimeSync: stopRealtimeSync,
+    onRealtimeUpdate: onRealtimeUpdate,
+    registerPPDBApplicant: registerPPDBApplicant,
     uid: uid,
     makeAvatarSvg: makeAvatarSvg,
     DEFAULT_THEME: DEFAULT_THEME,

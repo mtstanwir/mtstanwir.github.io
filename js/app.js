@@ -7,6 +7,8 @@
   let currentView = 'home';
   let currentUser = null;
   let selectedLoginRole = 'student';
+  let unreadApplicants = [];
+  const ADMIN_SEEN_KEY = 'mtstq_admin_seen_ppdb_v1';
 
   function toast(message, type) {
     const container = document.getElementById('toast-container');
@@ -117,6 +119,125 @@
     if (drawer) drawer.classList.add('hidden');
   }
 
+  function playNotificationSound() {
+    try {
+      const AudioCtx = global.AudioContext || global.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const now = ctx.currentTime;
+      [587.33, 880].forEach(function (freq, idx) {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now + idx * 0.14);
+        gain.gain.setValueAtTime(0.08, now + idx * 0.14);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.14 + 0.24);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + idx * 0.14);
+        osc.stop(now + idx * 0.14 + 0.25);
+      });
+    } catch (e) { /* ignore autoplay restriction */ }
+  }
+
+  function sendBrowserNotification(title, bodyText) {
+    if (!('Notification' in global)) return;
+    if (global.Notification.permission === 'granted') {
+      try {
+        new global.Notification(title, { body: bodyText });
+      } catch (e) { /* ignore */ }
+    }
+  }
+
+  async function requestNotifPermission() {
+    if (!('Notification' in global)) {
+      toast('Browser ini tidak mendukung notifikasi sistem.', 'warning');
+      return;
+    }
+    const perm = await global.Notification.requestPermission();
+    toast(perm === 'granted' ? 'Notifikasi browser aktif!' : 'Izin notifikasi ditolak browser.', perm === 'granted' ? 'success' : 'warning');
+  }
+
+  function getSeenIds() {
+    try {
+      const raw = global.localStorage.getItem(ADMIN_SEEN_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) { return null; }
+  }
+
+  function markAllPpdbSeen() {
+    const state = global.MTsDB.getState();
+    const ids = ((state && state.ppdbApplicants) || []).map(function (a) { return a.id; });
+    try { global.localStorage.setItem(ADMIN_SEEN_KEY, JSON.stringify(ids)); } catch (e) { /* ignore */ }
+    unreadApplicants = [];
+    renderAdminNotifBar();
+    syncChrome();
+  }
+
+  function renderAdminNotifBar() {
+    const bar = document.getElementById('admin-live-notif-bar');
+    if (!bar) return;
+    if (!currentUser || currentUser.role !== 'admin' || !unreadApplicants.length) {
+      bar.classList.add('hidden');
+      bar.innerHTML = '';
+      return;
+    }
+    const latest = unreadApplicants[unreadApplicants.length - 1];
+    const extra = unreadApplicants.length > 1 ? ` (+${unreadApplicants.length - 1} lainnya)` : '';
+    const io = global.MTsIO;
+    bar.classList.remove('hidden');
+    bar.innerHTML = `
+      <div class="container admin-notif-inner">
+        <div>🔔 <strong>Pendaftar PPDB Baru!</strong> ${io.escHtml(latest.student && latest.student.fullName || 'Calon Siswa')} (<code>${io.escHtml(latest.regNumber)}</code>)${io.escHtml(extra)}</div>
+        <div style="display:flex;gap:6px;">
+          <button type="button" class="btn btn-sm" id="notif-open-ppdb" style="background:#fff;color:#92400e;">Lihat Pendaftar</button>
+          <button type="button" class="btn btn-sm" id="notif-dismiss-ppdb" style="background:rgba(0,0,0,0.22);color:#fff;">Tutup</button>
+        </div>
+      </div>
+    `;
+    bar.querySelector('#notif-open-ppdb').addEventListener('click', function () {
+      jumpToAdminPpdb();
+    });
+    bar.querySelector('#notif-dismiss-ppdb').addEventListener('click', function () {
+      markAllPpdbSeen();
+    });
+  }
+
+  function jumpToAdminPpdb() {
+    if (global.MTsAdmin && typeof global.MTsAdmin.setActiveTab === 'function') {
+      global.MTsAdmin.setActiveTab('ppdb');
+    }
+    markAllPpdbSeen();
+    navigate('admin');
+  }
+
+  function refreshActiveView() {
+    if (currentView === 'home') global.MTsPublic.renderHome();
+    else if (currentView === 'profile') global.MTsPublic.renderProfile();
+    else if (currentView === 'info') global.MTsPublic.renderInfo();
+    else if (currentView === 'gallery') global.MTsPublic.renderGallery();
+    else if (currentView === 'ppdb') global.MTsPublic.renderPPDB();
+    else if (currentView === 'admin') global.MTsAdmin.render();
+    else if (currentView === 'teacher') global.MTsTeacher.render();
+    else if (currentView === 'student') global.MTsStudent.render();
+  }
+
+  function handleRealtimeUpdate(payload) {
+    const added = (payload && payload.addedApplicants) || [];
+    if (added.length && currentUser && currentUser.role === 'admin') {
+      const existingIds = new Set(unreadApplicants.map(function (a) { return a.id; }));
+      added.forEach(function (a) {
+        if (!existingIds.has(a.id)) unreadApplicants.push(a);
+      });
+      const latest = added[added.length - 1];
+      toast('🔔 Pendaftar Baru: ' + (latest.student ? latest.student.fullName : latest.regNumber) + ' (' + latest.regNumber + ')', 'warning');
+      playNotificationSound();
+      sendBrowserNotification('Pendaftar PPDB Baru!', (latest.student ? latest.student.fullName : '') + ' — ' + latest.regNumber);
+    }
+    syncChrome();
+    refreshActiveView();
+  }
+
   function renderTopMenu() {
     const drawer = document.getElementById('top-menu-drawer');
     const state = global.MTsDB.getState();
@@ -140,7 +261,7 @@
       }).join('')}
       <div class="menu-section-label" style="margin-top:4px;border-top:1px solid var(--border);padding-top:8px;">Akun &amp; Portal</div>
       ${currentUser ? `
-        <button type="button" class="menu-drawer-item" id="drawer-dash-btn"><span>👤 Buka Dashboard</span><span>›</span></button>
+        <button type="button" class="menu-drawer-item" id="drawer-dash-btn"><span>👤 Buka Dashboard ${currentUser.role === 'admin' && unreadApplicants.length ? '<span class="notif-badge-dot">' + unreadApplicants.length + '</span>' : ''}</span><span>›</span></button>
         <button type="button" class="menu-drawer-item" id="drawer-logout-btn" style="color:var(--danger);"><span>🚪 Keluar Akun</span><span>›</span></button>
       ` : `
         <button type="button" class="menu-drawer-item" data-menu-login="student"><span>🎓 Login Siswa</span><span>›</span></button>
@@ -201,10 +322,13 @@
 
     const authSlot = document.getElementById('auth-header-slot');
     const mobAccLabel = document.getElementById('mob-account-label');
+    const badgeHtml = (currentUser && currentUser.role === 'admin' && unreadApplicants.length)
+      ? ` <span class="notif-badge-dot">${unreadApplicants.length}</span>`
+      : '';
     if (currentUser) {
       authSlot.innerHTML = `
         <div class="hdr-btn-row">
-          <button class="hdr-menu-btn" id="hdr-menu-btn" aria-label="Menu">☰ Menu</button>
+          <button class="hdr-menu-btn" id="hdr-menu-btn" aria-label="Menu">☰ Menu${badgeHtml}</button>
         </div>
       `;
       if (mobAccLabel) mobAccLabel.textContent = 'Akun';
@@ -220,6 +344,8 @@
       });
       if (mobAccLabel) mobAccLabel.textContent = 'Login';
     }
+
+    renderAdminNotifBar();
 
     const menuBtn = document.getElementById('hdr-menu-btn');
     if (menuBtn) {
@@ -369,20 +495,53 @@
 
       currentUser = user;
       global.MTsDB.saveSession(user);
+      if (user.role === 'admin') {
+        const seen = getSeenIds();
+        if (seen) {
+          const seenSet = new Set(seen);
+          unreadApplicants = (state.ppdbApplicants || []).filter(function (a) { return !seenSet.has(a.id); });
+          if (unreadApplicants.length) {
+            playNotificationSound();
+          }
+        }
+      }
       closeLoginModal();
       syncChrome();
       toast('Selamat datang, ' + user.name + '!', 'success');
       goDashboard();
     });
 
-    window.addEventListener('online', updateNetworkBadge);
+    window.addEventListener('online', function () {
+      updateNetworkBadge();
+      global.MTsDB.pullFromCloud(true).catch(function () {});
+    });
     window.addEventListener('offline', updateNetworkBadge);
     window.addEventListener('scroll', updateScrollProgressLine, { passive: true });
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden && navigator.onLine !== false) {
+        global.MTsDB.pullFromCloud(true).catch(function () {});
+      }
+    });
   }
 
   async function boot() {
     await global.MTsDB.init();
     currentUser = global.MTsDB.getSession();
+
+    // Detect unseen applicants registered while Admin was offline/logged out
+    const st = global.MTsDB.getState();
+    const seen = getSeenIds();
+    if (!seen) {
+      const ids = ((st && st.ppdbApplicants) || []).map(function (a) { return a.id; });
+      try { global.localStorage.setItem(ADMIN_SEEN_KEY, JSON.stringify(ids)); } catch (e) { /* ignore */ }
+    } else if (currentUser && currentUser.role === 'admin') {
+      const seenSet = new Set(seen);
+      unreadApplicants = ((st && st.ppdbApplicants) || []).filter(function (a) { return !seenSet.has(a.id); });
+    }
+
+    global.MTsDB.onRealtimeUpdate(handleRealtimeUpdate);
+    global.MTsDB.startRealtimeSync();
+
     bindGlobalEvents();
     updateNetworkBadge();
     syncChrome();
@@ -404,7 +563,11 @@
     logout: logout,
     getCurrentUser: getCurrentUser,
     syncChrome: syncChrome,
-    hexToRgba: hexToRgba
+    hexToRgba: hexToRgba,
+    getUnreadPpdbCount: function () { return unreadApplicants.length; },
+    markAllPpdbSeen: markAllPpdbSeen,
+    jumpToAdminPpdb: jumpToAdminPpdb,
+    requestNotifPermission: requestNotifPermission
   };
 
   document.addEventListener('DOMContentLoaded', boot);
