@@ -45,6 +45,17 @@
     document.getElementById('login-modal').classList.add('hidden');
   }
 
+  function hexToRgba(hex, alpha) {
+    let c = String(hex || '#0f5132').replace('#', '').trim();
+    if (c.length === 3) c = c[0] + c[0] + c[1] + c[1] + c[2] + c[2];
+    const num = parseInt(c, 16);
+    if (isNaN(num)) return 'rgba(15, 81, 50, ' + alpha + ')';
+    const r = (num >> 16) & 255;
+    const g = (num >> 8) & 255;
+    const b = num & 255;
+    return 'rgba(' + r + ', ' + g + ', ' + b + ', ' + alpha + ')';
+  }
+
   function applyTheme(theme) {
     const dbTheme = (global.MTsDB && global.MTsDB.DEFAULT_THEME) || {};
     const t = Object.assign({}, dbTheme, theme || {});
@@ -57,6 +68,48 @@
     if (t.text) root.style.setProperty('--text', t.text);
     if (t.headerBg) root.style.setProperty('--header-bg', t.headerBg);
     if (t.footerBg) root.style.setProperty('--footer-bg', t.footerBg);
+
+    const bgAlpha = Math.max(0, Math.min(100, Number(t.bgOpacity == null ? 100 : t.bgOpacity))) / 100;
+    const c1 = hexToRgba(t.bg || '#f3f7f4', bgAlpha);
+    const c2 = hexToRgba(t.bgColor2 || '#dfece4', bgAlpha);
+    const pageBg = (t.bgMode === 'gradient')
+      ? ('linear-gradient(135deg, ' + c1 + ' 0%, ' + c2 + ' 100%)')
+      : c1;
+    root.style.setProperty('--page-bg-final', pageBg);
+  }
+
+  function runMotion(viewId) {
+    const activeSec = document.getElementById('view-' + viewId);
+    if (!activeSec || !global.gsap) return;
+    try {
+      const g = global.gsap;
+      if (global.ScrollTrigger) g.registerPlugin(global.ScrollTrigger);
+
+      const heroTxt = activeSec.querySelector('.hero-content');
+      const heroMed = activeSec.querySelector('.hero-media');
+      const heroLine = activeSec.querySelector('.hero-title-line');
+      if (heroTxt) g.fromTo(heroTxt, { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.55, ease: 'power2.out' });
+      if (heroMed) g.fromTo(heroMed, { opacity: 0, scale: 0.96 }, { opacity: 1, scale: 1, duration: 0.6, delay: 0.08, ease: 'power2.out' });
+      if (heroLine) g.fromTo(heroLine, { scaleX: 0, transformOrigin: 'left center' }, { scaleX: 1, duration: 0.65, delay: 0.12, ease: 'power2.out' });
+
+      activeSec.querySelectorAll('.section-line, .motion-divider').forEach(function (ln) {
+        g.fromTo(ln, { scaleX: 0, transformOrigin: 'left center' }, { scaleX: 1, duration: 0.6, ease: 'power2.out' });
+      });
+
+      const cards = activeSec.querySelectorAll('.section .card, .section .post-card-minimal');
+      if (cards.length) {
+        g.fromTo(cards, { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.42, stagger: 0.05, ease: 'power2.out', clearProps: 'transform' });
+      }
+    } catch (e) { /* safe fallback */ }
+  }
+
+  function updateScrollProgressLine() {
+    const line = document.getElementById('scroll-progress-line');
+    if (!line) return;
+    const doc = document.documentElement;
+    const maxScroll = Math.max(1, doc.scrollHeight - window.innerHeight);
+    const pct = Math.min(100, Math.max(0, (window.scrollY / maxScroll) * 100));
+    line.style.width = pct.toFixed(1) + '%';
   }
 
   function closeTopMenu() {
@@ -151,13 +204,9 @@
     if (currentUser) {
       authSlot.innerHTML = `
         <div class="hdr-btn-row">
-          <button class="btn btn-primary btn-sm" id="hdr-dash-btn">Dashboard</button>
-          <button class="btn btn-ghost btn-sm" id="hdr-logout-btn">Keluar</button>
           <button class="hdr-menu-btn" id="hdr-menu-btn" aria-label="Menu">☰ Menu</button>
         </div>
       `;
-      document.getElementById('hdr-dash-btn').addEventListener('click', goDashboard);
-      document.getElementById('hdr-logout-btn').addEventListener('click', logout);
       if (mobAccLabel) mobAccLabel.textContent = 'Akun';
     } else {
       authSlot.innerHTML = `
@@ -213,6 +262,8 @@
     else if (view === 'teacher') global.MTsTeacher.render();
     else if (view === 'student') global.MTsStudent.render();
 
+    runMotion(view);
+    updateScrollProgressLine();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
@@ -326,6 +377,7 @@
 
     window.addEventListener('online', updateNetworkBadge);
     window.addEventListener('offline', updateNetworkBadge);
+    window.addEventListener('scroll', updateScrollProgressLine, { passive: true });
   }
 
   async function boot() {
@@ -351,7 +403,8 @@
     goDashboard: goDashboard,
     logout: logout,
     getCurrentUser: getCurrentUser,
-    syncChrome: syncChrome
+    syncChrome: syncChrome,
+    hexToRgba: hexToRgba
   };
 
   document.addEventListener('DOMContentLoaded', boot);

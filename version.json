@@ -1,7 +1,7 @@
 {
   "appName": "MTs Tanwirul Qulub Portal",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "buildDate": "2026-12-16",
-  "notes": "Responsif Android penuh, header & menu kanan atas, tema warna Admin, kontrol visibilitas Guru/Siswa, kartu PPDB berfoto & berlogo, form PPDB dinamis, upload Excel semua master data, serta postingan minimalis support video",
+  "notes": "GSAP Motion & animated Line, gradasi & transparansi background, kontrol ukuran Nama/Tagline/Alamat, header tanpa tombol Dashboard/Logout, tab PPDB baru & judul PPDB editable",
   "minAndroidVersion": 24
 }

@@ -6,6 +6,7 @@
   --accent: #d97706;
   --accent-light: #fef3c7;
   --bg: #f3f7f4;
+  --page-bg-final: #f3f7f4;
   --surface: #ffffff;
   --surface-2: #f8faf9;
   --header-bg: #ffffff;
@@ -40,7 +41,7 @@ html {
 body {
   margin: 0;
   font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Oxygen, Ubuntu, sans-serif;
-  background: var(--bg);
+  background: var(--page-bg-final);
   color: var(--text);
   line-height: 1.55;
   min-height: 100vh;
@@ -48,6 +49,55 @@ body {
   flex-direction: column;
   overflow-x: hidden;
   max-width: 100%;
+}
+
+/* GSAP & Motion Animated Line Accents */
+.scroll-progress-line {
+  position: fixed;
+  top: 0;
+  left: 0;
+  height: 3px;
+  width: 0%;
+  background: linear-gradient(90deg, var(--accent), var(--primary-light), var(--accent));
+  z-index: 90;
+  pointer-events: none;
+  transition: width 0.08s linear;
+}
+
+.section-line {
+  height: 3px;
+  width: 64px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent), var(--primary-light));
+  margin-top: 6px;
+}
+
+.hero-title-line {
+  height: 3px;
+  width: 82px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent), #fde68a);
+  margin: 6px 0 10px;
+}
+
+.motion-divider {
+  height: 1px;
+  width: 100%;
+  background: linear-gradient(90deg, transparent, var(--border) 20%, var(--primary-light) 50%, var(--border) 80%, transparent);
+  margin: 4px 0;
+}
+
+.hero-tagline {
+  margin: 0 0 6px;
+  color: rgba(255, 255, 255, 0.95);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
+}
+
+.hero-address {
+  margin: 0 0 16px;
+  color: rgba(255, 255, 255, 0.9);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
+  line-height: 1.45;
 }
 
 img { max-width: 100%; display: block; }

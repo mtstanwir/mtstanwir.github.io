@@ -157,13 +157,17 @@
                 <input type="file" id="adm-bg-file" accept="image/*" />
                 <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;">
                   <button type="button" class="btn btn-ghost btn-sm" id="adm-bg-reset">Reset Default</button>
+                  <button type="button" class="btn btn-danger btn-sm" id="adm-bg-clear">Tanpa Foto</button>
                 </div>
               </div>
             </div>
           </div>
           <div class="form-grid">
             <div class="form-group"><label>Nama Sekolah</label><input name="name" value="${io.escHtml(sc.name)}" required /></div>
-            <div class="form-group"><label>Tagline / Slogan</label><input name="tagline" value="${io.escHtml(sc.tagline)}" /></div>
+            <div class="form-group"><label>Tagline / Slogan (kosongkan jika tanpa tagline)</label><input name="tagline" value="${io.escHtml(sc.tagline)}" placeholder="Kosongkan agar alamat langsung di bawah nama sekolah" /></div>
+            <div class="form-group"><label>Ukuran Nama Sekolah (px)</label><input type="number" name="nameSize" min="20" max="64" value="${Number(sc.nameSize) || 38}" /></div>
+            <div class="form-group"><label>Ukuran Tagline (px)</label><input type="number" name="taglineSize" min="12" max="28" value="${Number(sc.taglineSize) || 16}" /></div>
+            <div class="form-group"><label>Ukuran Alamat (px)</label><input type="number" name="addressSize" min="11" max="24" value="${Number(sc.addressSize) || 14}" /></div>
             <div class="form-group"><label>NPSN</label><input name="npsn" value="${io.escHtml(sc.npsn)}" /></div>
             <div class="form-group"><label>Akreditasi</label><input name="accreditation" value="${io.escHtml(sc.accreditation)}" /></div>
             <div class="form-group"><label>Kepala Madrasah</label><input name="headmaster" value="${io.escHtml(sc.headmaster)}" /></div>
@@ -196,12 +200,57 @@
             <div class="form-group"><label>Warna Utama (Tombol &amp; Tema)</label><input type="color" name="primary" value="${io.escHtml(th.primary)}" style="height:42px;padding:3px;" /></div>
             <div class="form-group"><label>Warna Gelap (Judul &amp; Banner)</label><input type="color" name="primaryDark" value="${io.escHtml(th.primaryDark)}" style="height:42px;padding:3px;" /></div>
             <div class="form-group"><label>Warna Aksen (Tombol Daftar)</label><input type="color" name="accent" value="${io.escHtml(th.accent)}" style="height:42px;padding:3px;" /></div>
-            <div class="form-group"><label>Warna Latar Halaman</label><input type="color" name="bg" value="${io.escHtml(th.bg)}" style="height:42px;padding:3px;" /></div>
             <div class="form-group"><label>Warna Kartu / Konten</label><input type="color" name="surface" value="${io.escHtml(th.surface)}" style="height:42px;padding:3px;" /></div>
             <div class="form-group"><label>Warna Teks Utama</label><input type="color" name="text" value="${io.escHtml(th.text)}" style="height:42px;padding:3px;" /></div>
             <div class="form-group"><label>Warna Header Atas</label><input type="color" name="headerBg" value="${io.escHtml(th.headerBg)}" style="height:42px;padding:3px;" /></div>
             <div class="form-group"><label>Warna Footer Bawah</label><input type="color" name="footerBg" value="${io.escHtml(th.footerBg)}" style="height:42px;padding:3px;" /></div>
           </div>
+
+          <div class="grid-2" style="margin-top:4px;">
+            <div class="card card-compact" style="box-shadow:none;background:var(--surface-2);">
+              <strong class="text-sm" style="color:var(--primary-dark);">🌈 Warna, Gradasi &amp; Transparansi Background Hero</strong>
+              <div class="form-grid mt-2">
+                <div class="form-group"><label>Mode Background Hero</label>
+                  <select name="heroBgMode">
+                    <option value="gradient" ${th.heroBgMode !== 'solid' ? 'selected' : ''}>Mode Gradasi (2 Warna)</option>
+                    <option value="solid" ${th.heroBgMode === 'solid' ? 'selected' : ''}>Mode Warna Tunggal</option>
+                  </select>
+                </div>
+                <div class="form-group"><label>Arah Gradasi</label>
+                  <select name="heroBgAngle">
+                    <option value="115" ${Number(th.heroBgAngle) === 115 ? 'selected' : ''}>Diagonal (115°)</option>
+                    <option value="90" ${Number(th.heroBgAngle) === 90 ? 'selected' : ''}>Kiri ke Kanan (90°)</option>
+                    <option value="180" ${Number(th.heroBgAngle) === 180 ? 'selected' : ''}>Atas ke Bawah (180°)</option>
+                    <option value="45" ${Number(th.heroBgAngle) === 45 ? 'selected' : ''}>Miring (45°)</option>
+                  </select>
+                </div>
+                <div class="form-group"><label>Warna Lapisan 1</label><input type="color" name="heroBgColor1" value="${io.escHtml(th.heroBgColor1 || '#0a3622')}" style="height:40px;padding:3px;" /></div>
+                <div class="form-group"><label>Warna Lapisan 2 (Gradasi)</label><input type="color" name="heroBgColor2" value="${io.escHtml(th.heroBgColor2 || '#166534')}" style="height:40px;padding:3px;" /></div>
+                <div class="form-group full">
+                  <label>Tingkat Transparansi / Kepekatan Lapisan: <strong id="adm-hero-alpha-val">${Number(th.heroBgOpacity == null ? 78 : th.heroBgOpacity)}%</strong></label>
+                  <input type="range" name="heroBgOpacity" id="adm-hero-alpha" min="0" max="100" value="${Number(th.heroBgOpacity == null ? 78 : th.heroBgOpacity)}" style="min-height:auto;padding:0;" />
+                </div>
+              </div>
+            </div>
+
+            <div class="card card-compact" style="box-shadow:none;background:var(--surface-2);">
+              <strong class="text-sm" style="color:var(--primary-dark);">🖼️ Warna &amp; Mode Gradasi Latar Halaman</strong>
+              <div class="form-grid mt-2">
+                <div class="form-group"><label>Mode Latar Halaman</label>
+                  <select name="bgMode">
+                    <option value="solid" ${th.bgMode !== 'gradient' ? 'selected' : ''}>Warna Solid</option>
+                    <option value="gradient" ${th.bgMode === 'gradient' ? 'selected' : ''}>Mode Gradasi (2 Warna)</option>
+                  </select>
+                </div>
+                <div class="form-group"><label>Transparansi Latar: <strong id="adm-bg-alpha-val">${Number(th.bgOpacity == null ? 100 : th.bgOpacity)}%</strong></label>
+                  <input type="range" name="bgOpacity" id="adm-bg-alpha" min="10" max="100" value="${Number(th.bgOpacity == null ? 100 : th.bgOpacity)}" style="min-height:auto;padding:0;" />
+                </div>
+                <div class="form-group"><label>Warna Latar 1</label><input type="color" name="bg" value="${io.escHtml(th.bg)}" style="height:40px;padding:3px;" /></div>
+                <div class="form-group"><label>Warna Latar 2 (Gradasi)</label><input type="color" name="bgColor2" value="${io.escHtml(th.bgColor2 || '#dfece4')}" style="height:40px;padding:3px;" /></div>
+              </div>
+            </div>
+          </div>
+
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <button type="submit" class="btn btn-primary btn-sm">🎨 Terapkan Warna Website</button>
             <button type="button" class="btn btn-ghost btn-sm" id="adm-theme-reset">Reset Warna Bawaan</button>
@@ -262,6 +311,12 @@
       app.toast('Background dikembalikan ke gambar bawaan. Klik Simpan untuk menerapkan.', 'info');
     });
 
+    body.querySelector('#adm-bg-clear').addEventListener('click', function () {
+      draftHeroBg = '';
+      body.querySelector('#adm-bg-prev').src = sc.logo;
+      app.toast('Foto background dikosongkan (menggunakan warna/gradasi saja). Klik Simpan untuk menerapkan.', 'info');
+    });
+
     body.querySelector('#adm-school-form').addEventListener('submit', async function (e) {
       e.preventDefault();
       const fd = new FormData(e.target);
@@ -270,6 +325,9 @@
       st.school.heroBg = draftHeroBg;
       st.school.name = String(fd.get('name') || '').trim();
       st.school.tagline = String(fd.get('tagline') || '').trim();
+      st.school.nameSize = Math.max(20, Math.min(64, Number(fd.get('nameSize')) || 38));
+      st.school.taglineSize = Math.max(12, Math.min(28, Number(fd.get('taglineSize')) || 16));
+      st.school.addressSize = Math.max(11, Math.min(24, Number(fd.get('addressSize')) || 14));
       st.school.npsn = String(fd.get('npsn') || '').trim();
       st.school.accreditation = String(fd.get('accreditation') || '').trim();
       st.school.headmaster = String(fd.get('headmaster') || '').trim();
@@ -288,12 +346,22 @@
     });
 
     const themePresets = {
-      emerald: { primary: '#0f5132', primaryDark: '#0a3622', accent: '#d97706', bg: '#f3f7f4', surface: '#ffffff', text: '#16241d', headerBg: '#ffffff', footerBg: '#0d2b1d' },
-      navy: { primary: '#1d4ed8', primaryDark: '#1e3a8a', accent: '#f59e0b', bg: '#f1f5f9', surface: '#ffffff', text: '#0f172a', headerBg: '#ffffff', footerBg: '#0f172a' },
-      maroon: { primary: '#881337', primaryDark: '#4c0519', accent: '#d97706', bg: '#fdf2f4', surface: '#ffffff', text: '#2a1218', headerBg: '#ffffff', footerBg: '#4c0519' },
-      teal: { primary: '#0f766e', primaryDark: '#134e4a', accent: '#ea580c', bg: '#f0fdfa', surface: '#ffffff', text: '#132a28', headerBg: '#ffffff', footerBg: '#134e4a' }
+      emerald: { primary: '#0f5132', primaryDark: '#0a3622', accent: '#d97706', bg: '#f3f7f4', bgColor2: '#dfece4', surface: '#ffffff', text: '#16241d', headerBg: '#ffffff', footerBg: '#0d2b1d', heroBgColor1: '#0a3622', heroBgColor2: '#166534' },
+      navy: { primary: '#1d4ed8', primaryDark: '#1e3a8a', accent: '#f59e0b', bg: '#f1f5f9', bgColor2: '#dbeafe', surface: '#ffffff', text: '#0f172a', headerBg: '#ffffff', footerBg: '#0f172a', heroBgColor1: '#1e3a8a', heroBgColor2: '#1d4ed8' },
+      maroon: { primary: '#881337', primaryDark: '#4c0519', accent: '#d97706', bg: '#fdf2f4', bgColor2: '#fce7f3', surface: '#ffffff', text: '#2a1218', headerBg: '#ffffff', footerBg: '#4c0519', heroBgColor1: '#4c0519', heroBgColor2: '#9f1239' },
+      teal: { primary: '#0f766e', primaryDark: '#134e4a', accent: '#ea580c', bg: '#f0fdfa', bgColor2: '#ccfbf1', surface: '#ffffff', text: '#132a28', headerBg: '#ffffff', footerBg: '#134e4a', heroBgColor1: '#134e4a', heroBgColor2: '#0f766e' }
     };
     const themeForm = body.querySelector('#adm-theme-form');
+    const heroAlphaSlider = body.querySelector('#adm-hero-alpha');
+    const heroAlphaVal = body.querySelector('#adm-hero-alpha-val');
+    if (heroAlphaSlider && heroAlphaVal) {
+      heroAlphaSlider.addEventListener('input', function () { heroAlphaVal.textContent = heroAlphaSlider.value + '%'; });
+    }
+    const bgAlphaSlider = body.querySelector('#adm-bg-alpha');
+    const bgAlphaVal = body.querySelector('#adm-bg-alpha-val');
+    if (bgAlphaSlider && bgAlphaVal) {
+      bgAlphaSlider.addEventListener('input', function () { bgAlphaVal.textContent = bgAlphaSlider.value + '%'; });
+    }
     body.querySelectorAll('[data-theme-preset]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         const p = themePresets[btn.getAttribute('data-theme-preset')];
@@ -320,14 +388,22 @@
         primaryDark: fd.get('primaryDark'),
         accent: fd.get('accent'),
         bg: fd.get('bg'),
+        bgMode: fd.get('bgMode') || 'solid',
+        bgColor2: fd.get('bgColor2') || '#dfece4',
+        bgOpacity: Number(fd.get('bgOpacity') == null ? 100 : fd.get('bgOpacity')),
         surface: fd.get('surface'),
         text: fd.get('text'),
         headerBg: fd.get('headerBg'),
-        footerBg: fd.get('footerBg')
+        footerBg: fd.get('footerBg'),
+        heroBgMode: fd.get('heroBgMode') || 'gradient',
+        heroBgColor1: fd.get('heroBgColor1') || '#0a3622',
+        heroBgColor2: fd.get('heroBgColor2') || '#166534',
+        heroBgAngle: Number(fd.get('heroBgAngle') || 115),
+        heroBgOpacity: Number(fd.get('heroBgOpacity') == null ? 78 : fd.get('heroBgOpacity'))
       };
       await db.saveState(st);
       app.syncChrome();
-      app.toast('Warna website berhasil diperbarui!', 'success');
+      app.toast('Warna & gradasi website berhasil diperbarui!', 'success');
       render();
     });
 
@@ -367,8 +443,9 @@
     body.innerHTML = `
       <div class="form-stack">
         <form id="adm-ppdb-cfg" class="card form-stack">
-          <h3 style="margin:0;color:var(--primary-dark);">Pengaturan Jadwal, Kuota, Jalur, Kartu &amp; Panitia PPDB</h3>
+          <h3 style="margin:0;color:var(--primary-dark);">Pengaturan Judul, Jadwal, Kuota, Jalur, Kartu &amp; Panitia PPDB</h3>
           <div class="form-grid">
+            <div class="form-group full"><label>Judul Halaman PPDB Online</label><input name="pageTitle" value="${io.escHtml(ppdb.pageTitle || ('PPDB Online ' + state.school.name))}" placeholder="Contoh: PPDB Online MTs Tanwirul Qulub" /></div>
             <div class="form-group"><label>Tahun Ajaran</label><input name="academicYear" value="${io.escHtml(ppdb.academicYear)}" /></div>
             <div class="form-group"><label>Status Pendaftaran</label>
               <select name="isOpen">
@@ -503,6 +580,7 @@
       e.preventDefault();
       const fd = new FormData(e.target);
       const st = db.getState();
+      st.ppdbConfig.pageTitle = String(fd.get('pageTitle') || '').trim() || ('PPDB Online ' + st.school.name);
       st.ppdbConfig.academicYear = String(fd.get('academicYear') || '').trim();
       st.ppdbConfig.isOpen = fd.get('isOpen') === '1';
       st.ppdbConfig.showPhotoOnCard = fd.get('showPhotoOnCard') === '1';

@@ -56,7 +56,7 @@
 
     const sc = state.school;
     const ppdb = state.ppdbConfig;
-    const user = app.getCurrentUser();
+    const th = Object.assign({}, db.DEFAULT_THEME, state.theme || {});
 
     const sortedPosts = state.posts.slice().sort(function (a, b) {
       if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
@@ -71,18 +71,33 @@
       return String(a.date).localeCompare(String(b.date));
     }).slice(0, 4);
 
-    const heroBgUrl = sc.heroBg || 'assets/images/hero-bg.jpg';
+    const heroAlpha = Math.max(0, Math.min(100, Number(th.heroBgOpacity == null ? 78 : th.heroBgOpacity))) / 100;
+    const hc1 = app.hexToRgba(th.heroBgColor1 || '#0a3622', heroAlpha);
+    const hc2 = app.hexToRgba(th.heroBgColor2 || '#166534', heroAlpha);
+    const angle = Number(th.heroBgAngle) || 115;
+    const overlayGrad = (th.heroBgMode === 'solid')
+      ? `linear-gradient(0deg, ${hc1}, ${hc1})`
+      : `linear-gradient(${angle}deg, ${hc1} 0%, ${hc2} 100%)`;
+
+    const heroBgUrl = sc.heroBg != null ? sc.heroBg : 'assets/images/hero-bg.jpg';
     const heroBgStyle = heroBgUrl
-      ? `background-image: linear-gradient(115deg, rgba(10, 54, 34, 0.84) 0%, rgba(15, 81, 50, 0.68) 55%, rgba(10, 38, 24, 0.78) 100%), url('${io.escHtml(heroBgUrl)}');`
-      : '';
+      ? `background-image: ${overlayGrad}, url('${io.escHtml(heroBgUrl)}');`
+      : `background-image: ${overlayGrad};`;
+
+    const nameSize = Math.max(20, Math.min(64, Number(sc.nameSize) || 38));
+    const taglineSize = Math.max(12, Math.min(28, Number(sc.taglineSize) || 16));
+    const addressSize = Math.max(11, Math.min(24, Number(sc.addressSize) || 14));
+    const taglineTrim = String(sc.tagline || '').trim();
 
     el.innerHTML = `
       <div class="hero" style="${heroBgStyle}">
         <div class="container hero-grid">
-          <div>
+          <div class="hero-content">
             <div class="hero-badge">🕌 ${io.escHtml(sc.accreditation)} • Portal Resmi Madrasah</div>
-            <h1>${io.escHtml(sc.name)}</h1>
-            <p>${io.escHtml(sc.tagline)}<br><small>📍 ${io.escHtml(sc.address)} - POS: ${io.escHtml(sc.postalCode)}</small></p>
+            <h1 style="font-size:clamp(${Math.max(20, Math.round(nameSize * 0.68))}px, 3.3vw, ${nameSize}px);margin-bottom:2px;">${io.escHtml(sc.name)}</h1>
+            <div class="hero-title-line"></div>
+            ${taglineTrim ? `<p class="hero-tagline" style="font-size:${taglineSize}px;">${io.escHtml(taglineTrim)}</p>` : ''}
+            <div class="hero-address" style="font-size:${addressSize}px;${taglineTrim ? '' : 'margin-top:2px;'}">📍 ${io.escHtml(sc.address)} - POS: ${io.escHtml(sc.postalCode)}</div>
             <div class="hero-actions">
               <button class="btn btn-accent" data-nav="ppdb">📝 Daftar Sekarang</button>
               <button class="btn btn-outline" style="background:rgba(10,36,22,0.55);color:#fff;border-color:rgba(255,255,255,0.48);" data-nav="profile">🏫 Profil Madrasah</button>
@@ -123,6 +138,7 @@
             <div>
               <h2 class="section-title">Pusat Informasi &amp; Pengumuman</h2>
               <p class="section-sub">Berita terbaru, video, prestasi, dan informasi resmi ${io.escHtml(sc.name)}</p>
+              <div class="section-line"></div>
             </div>
             <button class="btn btn-ghost btn-sm" data-nav="info">Lihat Semua →</button>
           </div>
@@ -132,12 +148,15 @@
         </div>
       </section>
 
-      <section class="section" style="padding-top:6px;">
+      <div class="container"><div class="motion-divider"></div></div>
+
+      <section class="section" style="padding-top:16px;">
         <div class="container">
           <div class="section-header">
             <div>
               <h2 class="section-title">Dokumentasi Kegiatan</h2>
               <p class="section-sub">Momen kegiatan akademik, keagamaan, dan ekstrakurikuler siswa</p>
+              <div class="section-line"></div>
             </div>
             <button class="btn btn-ghost btn-sm" data-nav="gallery">Galeri Lengkap →</button>
           </div>
@@ -523,7 +542,10 @@
     const remaining = Math.max(0, ppdb.quota - total);
     const pct = Math.min(100, Math.round((total / Math.max(1, ppdb.quota)) * 100));
     const user = app.getCurrentUser();
-    const isStaff = user && (user.role === 'admin' || user.role === 'teacher');
+    const isAdmin = Boolean(user && user.role === 'admin');
+    if (ppdbActiveTab === 'export' && !isAdmin) {
+      ppdbActiveTab = 'form';
+    }
 
     // Track breakdown
     const trackCounts = ppdb.tracks.map(function (tr) {
@@ -531,12 +553,14 @@
       return { track: tr, count: cnt };
     });
 
+    const ppdbTitle = ppdb.pageTitle || ('PPDB Online ' + state.school.name);
+
     el.innerHTML = `
       <div class="dash-header">
         <div class="container">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
             <div>
-              <h1 style="margin:0;font-size:1.6rem;">PPDB Online ${io.escHtml(state.school.name)}</h1>
+              <h1 style="margin:0;font-size:1.55rem;">${io.escHtml(ppdbTitle)}</h1>
               <p style="margin:4px 0 0;opacity:.9;">Tahun Ajaran ${io.escHtml(ppdb.academicYear)} • ${io.escHtml(ppdb.scheduleText)}</p>
             </div>
             <span class="badge ${ppdb.isOpen ? 'badge-success' : 'badge-danger'}" style="font-size:.86rem;padding:6px 14px;">
@@ -568,10 +592,10 @@
         </div>
 
         <div class="tab-strip">
-          <button class="tab-btn ${ppdbActiveTab === 'form' ? 'active' : ''}" data-ppdb-tab="form">📝 Formulir Pendaftaran</button>
+          <button class="tab-btn ${ppdbActiveTab === 'form' ? 'active' : ''}" data-ppdb-tab="form">📝 Formulir</button>
+          <button class="tab-btn ${ppdbActiveTab === 'status' ? 'active' : ''}" data-ppdb-tab="status">🪪 Cetak Kartu</button>
           <button class="tab-btn ${ppdbActiveTab === 'info' ? 'active' : ''}" data-ppdb-tab="info">📋 Syarat, Jalur &amp; Kontak</button>
-          <button class="tab-btn ${ppdbActiveTab === 'status' ? 'active' : ''}" data-ppdb-tab="status">🔍 Cek Status &amp; Kartu</button>
-          <button class="tab-btn ${ppdbActiveTab === 'export' ? 'active' : ''}" data-ppdb-tab="export">📊 Data &amp; Ekspor Pendaftar</button>
+          ${isAdmin ? `<button class="tab-btn ${ppdbActiveTab === 'export' ? 'active' : ''}" data-ppdb-tab="export">📊 Data &amp; Ekspor Pendaftar</button>` : ''}
         </div>
 
         <div id="ppdb-tab-content"></div>
@@ -592,8 +616,8 @@
       renderPPDBInfo(bodyEl, state, trackCounts);
     } else if (ppdbActiveTab === 'status') {
       renderPPDBStatus(bodyEl, state);
-    } else {
-      renderPPDBExport(bodyEl, state, isStaff);
+    } else if (isAdmin) {
+      renderPPDBExport(bodyEl, state, true);
     }
   }
 

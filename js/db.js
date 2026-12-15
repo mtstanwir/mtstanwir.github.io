@@ -148,10 +148,18 @@
     primaryDark: '#0a3622',
     accent: '#d97706',
     bg: '#f3f7f4',
+    bgMode: 'solid',
+    bgColor2: '#dfece4',
+    bgOpacity: 100,
     surface: '#ffffff',
     text: '#16241d',
     headerBg: '#ffffff',
-    footerBg: '#0d2b1d'
+    footerBg: '#0d2b1d',
+    heroBgMode: 'gradient',
+    heroBgColor1: '#0a3622',
+    heroBgColor2: '#166534',
+    heroBgAngle: 115,
+    heroBgOpacity: 78
   };
 
   const DEFAULT_VISIBILITY = {
@@ -199,8 +207,8 @@
     const today = new Date().toISOString().slice(0, 10);
     return {
       meta: {
-        schemaVersion: 3,
-        appVersion: '1.2.0',
+        schemaVersion: 4,
+        appVersion: '1.3.0',
         lastUpdated: new Date().toISOString(),
         cloudSync: {
           enabled: false,
@@ -215,6 +223,9 @@
       school: {
         name: 'MTs Tanwirul Qulub',
         tagline: 'Mencetak Generasi Qur’ani, Berakhlakul Karimah, Cerdas, dan Terampil',
+        nameSize: 38,
+        taglineSize: 16,
+        addressSize: 14,
         npsn: '20582900',
         accreditation: 'Terakreditasi A',
         address: 'Desa Sungelebak, Kecamatan Karanggeneng, Kabupaten Lamongan',
@@ -244,6 +255,7 @@
         ]
       },
       ppdbConfig: {
+        pageTitle: 'PPDB Online MTs Tanwirul Qulub',
         academicYear: '2026/2027',
         isOpen: true,
         scheduleText: 'Gelombang 1: 1 Januari – 31 Maret 2026 | Gelombang 2: 1 April – 15 Juli 2026',
@@ -874,12 +886,12 @@
     if (!loaded || !loaded.school || !loaded.users) {
       loaded = createSeedData();
       await saveState(loaded);
-    } else if (!loaded.meta || (loaded.meta.schemaVersion || 1) < 3) {
+    } else if (!loaded.meta || (loaded.meta.schemaVersion || 1) < 4) {
       const fresh = createSeedData();
       loaded.meta = loaded.meta || {};
       const prevVer = loaded.meta.schemaVersion || 1;
-      loaded.meta.schemaVersion = 3;
-      loaded.meta.appVersion = '1.2.0';
+      loaded.meta.schemaVersion = 4;
+      loaded.meta.appVersion = '1.3.0';
       if (prevVer < 2) {
         if (!loaded.school.heroBg) loaded.school.heroBg = fresh.school.heroBg;
         loaded.posts = (loaded.posts || []).map(function (p) {
@@ -893,8 +905,12 @@
           loaded.gallery = fresh.gallery;
         }
       }
-      if (!loaded.theme) loaded.theme = Object.assign({}, DEFAULT_THEME);
+      loaded.theme = Object.assign({}, DEFAULT_THEME, loaded.theme || {});
       if (!loaded.visibility) loaded.visibility = JSON.parse(JSON.stringify(DEFAULT_VISIBILITY));
+      if (typeof loaded.school.nameSize === 'undefined') loaded.school.nameSize = 38;
+      if (typeof loaded.school.taglineSize === 'undefined') loaded.school.taglineSize = 16;
+      if (typeof loaded.school.addressSize === 'undefined') loaded.school.addressSize = 14;
+      if (!loaded.ppdbConfig.pageTitle) loaded.ppdbConfig.pageTitle = 'PPDB Online ' + (loaded.school.name || 'MTs Tanwirul Qulub');
       if (typeof loaded.ppdbConfig.showPhotoOnCard === 'undefined') loaded.ppdbConfig.showPhotoOnCard = true;
       if (!Array.isArray(loaded.ppdbConfig.formFields) || !loaded.ppdbConfig.formFields.length) {
         loaded.ppdbConfig.formFields = getDefaultPpdbFormFields();
