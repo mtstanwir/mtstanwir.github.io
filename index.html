@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f5132" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="description" content="Website Resmi & Portal Madrasah MTs Tanwirul Qulub Desa Sungelebak, Kecamatan Karanggeneng, Kabupaten Lamongan - POS 62254. PPDB Online, Absensi, Nilai, Biaya & Dokumentasi Kegiatan." />
+  <meta name="app-version" content="1.0.0" />
+  <title>MTs Tanwirul Qulub — Portal Madrasah &amp; PPDB Online</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f5132'/%3E%3Ctext x='32' y='41' font-family='Arial' font-size='22' font-weight='bold' fill='%23fff' text-anchor='middle'%3ETQ%3C/text%3E%3C/svg%3E" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="stylesheet" href="css/style.css" />
+  <!-- Optional Export Libraries (gracefully falls back to CSV/Print if offline) -->
+  <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
+</head>
+<body>
+  <!-- Top App Bar -->
+  <header class="app-header" id="app-header">
+    <div class="container header-inner">
+      <a href="#home" class="brand" data-nav="home">
+        <img id="hdr-logo" class="brand-logo" src="" alt="Logo MTs Tanwirul Qulub" />
+        <div class="brand-text">
+          <span class="brand-name" id="hdr-school-name">MTs Tanwirul Qulub</span>
+          <span class="brand-sub" id="hdr-school-sub">Sungelebak • Karanggeneng • Lamongan</span>
+        </div>
+      </a>
+
+      <nav class="desktop-nav" id="desktop-nav" aria-label="Navigasi Utama">
+        <button class="nav-link active" data-nav="home">Beranda</button>
+        <button class="nav-link" data-nav="profile">Profil</button>
+        <button class="nav-link" data-nav="info">Informasi</button>
+        <button class="nav-link" data-nav="gallery">Dokumentasi</button>
+        <button class="nav-link nav-ppdb" data-nav="ppdb">PPDB Online</button>
+      </nav>
+
+      <div class="header-actions" id="header-actions">
+        <div id="auth-header-slot"></div>
+      </div>
+    </div>
+  </header>
+  <div id="top-menu-drawer" class="top-menu-drawer hidden" role="menu" aria-label="Menu Navigasi"></div>
+
+  <!-- Main Content Area -->
+  <main class="main-content" id="main-content">
+    <section id="view-home" class="app-view active"></section>
+    <section id="view-profile" class="app-view"></section>
+    <section id="view-info" class="app-view"></section>
+    <section id="view-gallery" class="app-view"></section>
+    <section id="view-ppdb" class="app-view"></section>
+    <section id="view-admin" class="app-view"></section>
+    <section id="view-teacher" class="app-view"></section>
+    <section id="view-student" class="app-view"></section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="app-footer" id="app-footer">
+    <div class="container footer-grid">
+      <div>
+        <div class="footer-brand">
+          <img id="ftr-logo" class="brand-logo sm" src="" alt="Logo" />
+          <div>
+            <strong id="ftr-school-name">MTs Tanwirul Qulub</strong>
+            <div class="text-xs text-muted" id="ftr-tagline"></div>
+          </div>
+        </div>
+        <p class="footer-addr" id="ftr-address"></p>
+      </div>
+      <div>
+        <h4>Menu Cepat</h4>
+        <div class="footer-links">
+          <a href="#home" data-nav="home">Beranda</a>
+          <a href="#profile" data-nav="profile">Profil Sekolah</a>
+          <a href="#info" data-nav="info">Pusat Informasi</a>
+          <a href="#gallery" data-nav="gallery">Dokumentasi Kegiatan</a>
+          <a href="#ppdb" data-nav="ppdb">Pendaftaran (PPDB)</a>
+        </div>
+      </div>
+      <div>
+        <h4>Kontak PPDB &amp; Informasi</h4>
+        <div id="ftr-contacts" class="footer-contacts"></div>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <div class="container footer-bottom-inner">
+        <span>&copy; 2026 <span id="ftr-copy-name">MTs Tanwirul Qulub</span> • POS 62254</span>
+        <span>Portal HTML Siap Android WebView • Versi <strong id="ftr-version">1.0.0</strong></span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Android-Friendly Mobile Bottom Navigation -->
+  <nav class="mobile-bottom-nav" id="mobile-bottom-nav" aria-label="Navigasi Mobile">
+    <button class="mob-nav-btn active" data-nav="home">
+      <span class="mob-ico">🏠</span>
+      <span>Beranda</span>
+    </button>
+    <button class="mob-nav-btn" data-nav="info">
+      <span class="mob-ico">📰</span>
+      <span>Info</span>
+    </button>
+    <button class="mob-nav-btn mob-ppdb-btn" data-nav="ppdb">
+      <span class="mob-ico">📝</span>
+      <span>PPDB</span>
+    </button>
+    <button class="mob-nav-btn" data-nav="gallery">
+      <span class="mob-ico">📸</span>
+      <span>Galeri</span>
+    </button>
+    <button class="mob-nav-btn" id="mob-account-btn" data-nav="account">
+      <span class="mob-ico">👤</span>
+      <span id="mob-account-label">Login</span>
+    </button>
+  </nav>
+
+  <!-- Generic Reusable Modal -->
+  <div class="modal-backdrop hidden" id="app-modal" role="dialog" aria-modal="true">
+    <div class="modal-card" id="app-modal-card">
+      <div class="modal-header">
+        <h3 id="app-modal-title">Judul</h3>
+        <button class="icon-close" id="app-modal-close" aria-label="Tutup">&times;</button>
+      </div>
+      <div class="modal-body" id="app-modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Login Modal -->
+  <div class="modal-backdrop hidden" id="login-modal" role="dialog" aria-modal="true">
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h3>Login Portal Madrasah</h3>
+        <button class="icon-close" id="login-modal-close" aria-label="Tutup">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="role-tabs" id="login-role-tabs">
+          <button type="button" class="role-tab active" data-role="student">Siswa</button>
+          <button type="button" class="role-tab" data-role="teacher">Guru / Wali Kelas</button>
+          <button type="button" class="role-tab" data-role="admin">Admin</button>
+        </div>
+        <form id="login-form" class="form-stack">
+          <div class="form-group">
+            <label for="login-username">Username / NISN / NIP</label>
+            <input type="text" id="login-username" required placeholder="Masukkan username atau NISN" autocomplete="username" />
+          </div>
+          <div class="form-group">
+            <label for="login-password">Password</label>
+            <input type="password" id="login-password" required placeholder="Masukkan password" autocomplete="current-password" />
+          </div>
+          <div id="login-error" class="alert alert-danger hidden"></div>
+          <button type="submit" class="btn btn-primary btn-block">Masuk ke Akun</button>
+        </form>
+        <div class="demo-box">
+          <div class="demo-title">Akun Demo Cepat (Untuk Uji Coba):</div>
+          <div class="demo-pills">
+            <button type="button" class="btn-chip" data-demo-user="admin" data-demo-pass="admin123" data-demo-role="admin">Admin</button>
+            <button type="button" class="btn-chip" data-demo-user="guru1" data-demo-pass="guru123" data-demo-role="teacher">Wali Kelas (guru1)</button>
+            <button type="button" class="btn-chip" data-demo-user="guru2" data-demo-pass="guru123" data-demo-role="teacher">Guru Mapel (guru2)</button>
+            <button type="button" class="btn-chip" data-demo-user="siswa1" data-demo-pass="siswa123" data-demo-role="student">Siswa 1</button>
+            <button type="button" class="btn-chip" data-demo-user="siswa2" data-demo-pass="siswa123" data-demo-role="student">Siswa 2</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notifications -->
+  <div class="toast-container" id="toast-container" aria-live="polite"></div>
+
+  <!-- App Scripts (regular defer scripts so file:// and Android WebView work cleanly) -->
+  <script defer src="js/db.js"></script>
+  <script defer src="js/export-import.js"></script>
+  <script defer src="js/public.js"></script>
+  <script defer src="js/admin.js"></script>
+  <script defer src="js/teacher.js"></script>
+  <script defer src="js/student.js"></script>
+  <script defer src="js/app.js"></script>
+</body>
+</html>
