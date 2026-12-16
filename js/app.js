@@ -8,6 +8,7 @@
   let currentUser = null;
   let selectedLoginRole = 'student';
   let unreadApplicants = [];
+  let hasUnsavedFormInput = false;
   const ADMIN_SEEN_KEY = 'mtstq_admin_seen_ppdb_v1';
 
   function toast(message, type) {
@@ -222,6 +223,26 @@
     else if (currentView === 'student') global.MTsStudent.render();
   }
 
+  function canSafelyRefreshView() {
+    const appModal = document.getElementById('app-modal');
+    const loginModal = document.getElementById('login-modal');
+    if (appModal && !appModal.classList.contains('hidden')) return false;
+    if (loginModal && !loginModal.classList.contains('hidden')) return false;
+    if (hasUnsavedFormInput) return false;
+
+    const mainEl = document.getElementById('main-content');
+    const active = document.activeElement;
+    if (mainEl && active && mainEl.contains(active) && active.matches('input, textarea, select, [contenteditable]')) {
+      return false;
+    }
+
+    // Never rebuild PPDB registration form in-place under a visitor
+    if (currentView === 'ppdb' && document.getElementById('ppdb-register-form')) {
+      return false;
+    }
+    return true;
+  }
+
   function handleRealtimeUpdate(payload) {
     const added = (payload && payload.addedApplicants) || [];
     if (added.length && currentUser && currentUser.role === 'admin') {
@@ -234,8 +255,22 @@
       playNotificationSound();
       sendBrowserNotification('Pendaftar PPDB Baru!', (latest.student ? latest.student.fullName : '') + ' — ' + latest.regNumber);
     }
-    syncChrome();
-    refreshActiveView();
+
+    if (payload && payload.source === 'local_submit') {
+      syncChrome();
+      return;
+    }
+
+    const drawer = document.getElementById('top-menu-drawer');
+    if (drawer && !drawer.classList.contains('hidden')) {
+      renderAdminNotifBar();
+    } else {
+      syncChrome();
+    }
+
+    if (canSafelyRefreshView()) {
+      refreshActiveView();
+    }
   }
 
   function renderTopMenu() {
@@ -370,6 +405,7 @@
     }
 
     currentView = view;
+    hasUnsavedFormInput = false;
     document.querySelectorAll('.app-view').forEach(function (sec) {
       sec.classList.toggle('active', sec.id === 'view-' + view);
     });
@@ -517,6 +553,26 @@
     });
     window.addEventListener('offline', updateNetworkBadge);
     window.addEventListener('scroll', updateScrollProgressLine, { passive: true });
+    document.addEventListener('input', function (e) {
+      if (e.target && e.target.closest && e.target.closest('#main-content') && e.target.matches('input, textarea, select')) {
+        hasUnsavedFormInput = true;
+      }
+    }, true);
+    document.addEventListener('change', function (e) {
+      if (e.target && e.target.closest && e.target.closest('#main-content') && e.target.matches('input, textarea, select')) {
+        hasUnsavedFormInput = true;
+      }
+    }, true);
+    document.addEventListener('submit', function (e) {
+      if (e.target && e.target.closest && e.target.closest('#main-content')) {
+        hasUnsavedFormInput = false;
+      }
+    }, true);
+    document.addEventListener('click', function (e) {
+      if (e.target && e.target.closest && e.target.closest('#main-content .tab-btn')) {
+        hasUnsavedFormInput = false;
+      }
+    }, true);
     document.addEventListener('visibilitychange', function () {
       if (!document.hidden && navigator.onLine !== false) {
         global.MTsDB.pullFromCloud(true).catch(function () {});

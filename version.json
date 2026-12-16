@@ -1,7 +1,7 @@
 {
   "appName": "MTs Tanwirul Qulub Portal",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "buildDate": "2026-12-16",
-  "notes": "Integrasi bawaan Firebase Realtime Database (zero-config untuk semua pengunjung), sync berkas dokumen PPDB otomatis, dan notifikasi real-time Admin",
+  "notes": "Perbaikan bug form/input ter-reset saat sinkronisasi real-time latar belakang (Firebase poll/SSE/visibilitychange)",
   "minAndroidVersion": 24
 }

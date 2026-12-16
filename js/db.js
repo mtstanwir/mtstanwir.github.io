@@ -218,7 +218,7 @@
     return {
       meta: {
         schemaVersion: 6,
-        appVersion: '1.5.0',
+        appVersion: '1.5.1',
         lastUpdated: new Date().toISOString(),
         cloudSync: Object.assign({}, DEFAULT_CLOUD_SYNC)
       },
@@ -897,7 +897,7 @@
       loaded.meta = loaded.meta || {};
       const prevVer = loaded.meta.schemaVersion || 1;
       loaded.meta.schemaVersion = 6;
-      loaded.meta.appVersion = '1.5.0';
+      loaded.meta.appVersion = '1.5.1';
       if (prevVer < 2) {
         if (!loaded.school.heroBg) loaded.school.heroBg = fresh.school.heroBg;
         loaded.posts = (loaded.posts || []).map(function (p) {
@@ -977,8 +977,24 @@
     });
   }
 
+  let pullInFlight = null;
+  let pullDebounceTimer = null;
+
+  function buildComparableJson(st) {
+    if (!st || typeof st !== 'object') return '';
+    try {
+      return JSON.stringify(st, function (key, val) {
+        if (key === 'lastSyncAt' || key === 'lastUpdated') return undefined;
+        return val;
+      });
+    } catch (e) {
+      return '';
+    }
+  }
+
   async function reloadFromLocalAndNotify(hintApplicants, source) {
     const prevIds = new Set(((currentState && currentState.ppdbApplicants) || []).map(function (a) { return a.id; }));
+    const prevSig = buildComparableJson(currentState);
     let fresh = await idbGet(STORE_STATE, STATE_KEY);
     if (!fresh) {
       try {
@@ -987,6 +1003,7 @@
       } catch (e) { /* ignore */ }
     }
     if (!fresh || !fresh.school) return;
+    if (buildComparableJson(fresh) === prevSig) return;
     currentState = fresh;
     const added = (fresh.ppdbApplicants || []).filter(function (a) { return !prevIds.has(a.id); });
     const addedList = added.length ? added : hintApplicants;
@@ -1008,7 +1025,9 @@
     if (nextState) currentState = nextState;
     if (!currentState) return false;
     currentState.meta = currentState.meta || {};
-    currentState.meta.lastUpdated = new Date().toISOString();
+    if (!opts.preserveLastUpdated) {
+      currentState.meta.lastUpdated = new Date().toISOString();
+    }
     const ok = await idbPut(STORE_STATE, STATE_KEY, currentState);
     if (!ok) {
       try {
@@ -1190,10 +1209,17 @@
     const localUpdated = String((currentState && currentState.meta && currentState.meta.lastUpdated) || '');
     const remoteUpdated = String((incoming && incoming.meta && incoming.meta.lastUpdated) || '');
 
-    if (opts.forceAccept || remoteUpdated >= localUpdated || addedApplicants.length > 0) {
-      if (!opts.authoritativeApplicants && localOnly.length > 0 && localUpdated > remoteUpdated) {
-        incoming.ppdbApplicants = incomingApps.concat(localOnly);
-      }
+    if (!opts.authoritativeApplicants && localOnly.length > 0 && localUpdated > remoteUpdated) {
+      incoming.ppdbApplicants = incomingApps.concat(localOnly);
+    }
+
+    // Never signal a change when actual content (excluding sync timestamps) is identical
+    if (buildComparableJson(incoming) === buildComparableJson(currentState) && addedApplicants.length === 0) {
+      return { changed: false, addedApplicants: [] };
+    }
+
+    const isRemoteNewer = Boolean(remoteUpdated && (!localUpdated || remoteUpdated > localUpdated));
+    if (opts.forceAccept || opts.applicantsActuallyChanged || addedApplicants.length > 0 || isRemoteNewer) {
       currentState = incoming;
       return { changed: true, addedApplicants: addedApplicants };
     }
@@ -1250,11 +1276,23 @@
       throw new Error('Gagal sinkronisasi ke server (' + res.status + ')');
     }
     currentState.meta.cloudSync.lastSyncAt = nowIso;
-    await saveState(currentState, { skipCloud: true, skipBroadcast: true });
+    await saveState(currentState, { skipCloud: true, skipBroadcast: true, preserveLastUpdated: true });
     return true;
   }
 
   async function pullFromCloud(silent) {
+    if (pullInFlight) return pullInFlight;
+    pullInFlight = (async function () {
+      try {
+        return await pullFromCloudImpl(silent);
+      } finally {
+        pullInFlight = null;
+      }
+    })();
+    return pullInFlight;
+  }
+
+  async function pullFromCloudImpl(silent) {
     const cfg = currentState && currentState.meta && currentState.meta.cloudSync;
     if (!cfg || !cfg.enabled || !cfg.endpointUrl) {
       if (silent) return null;
@@ -1286,14 +1324,18 @@
       let appsChanged = false;
       if (remoteAppsMap) {
         const atomicApps = normalizeApplicantsMapToArray(remoteAppsMap);
+        const localAppsSorted = normalizeApplicantsMapToArray(currentState && currentState.ppdbApplicants);
+        appsChanged = JSON.stringify(atomicApps) !== JSON.stringify(localAppsSorted);
         baseState.ppdbApplicants = atomicApps;
-        appsChanged = true;
       }
 
-      const result = mergeIncomingState(baseState, { forceAccept: appsChanged, authoritativeApplicants: Boolean(remoteAppsMap) });
+      const result = mergeIncomingState(baseState, {
+        applicantsActuallyChanged: appsChanged,
+        authoritativeApplicants: Boolean(remoteAppsMap)
+      });
       if (result.changed) {
         currentState.meta.cloudSync.lastSyncAt = new Date().toISOString();
-        await saveState(currentState, { skipCloud: true, newApplicants: result.addedApplicants });
+        await saveState(currentState, { skipCloud: true, skipBroadcast: true, preserveLastUpdated: true, newApplicants: result.addedApplicants });
         notifyListeners({ source: 'cloud', addedApplicants: result.addedApplicants });
       }
       return currentState;
@@ -1321,13 +1363,23 @@
     const result = mergeIncomingState(incoming);
     if (result.changed) {
       currentState.meta.cloudSync.lastSyncAt = new Date().toISOString();
-      await saveState(currentState, { skipCloud: true, newApplicants: result.addedApplicants });
+      await saveState(currentState, { skipCloud: true, skipBroadcast: true, preserveLastUpdated: true, newApplicants: result.addedApplicants });
       notifyListeners({ source: 'cloud', addedApplicants: result.addedApplicants });
     }
     return currentState;
   }
 
+  function scheduleRealtimePull() {
+    clearTimeout(pullDebounceTimer);
+    pullDebounceTimer = setTimeout(function () {
+      if (navigator.onLine !== false) {
+        pullFromCloud(true).catch(function () { /* ignore */ });
+      }
+    }, 180);
+  }
+
   function stopRealtimeSync() {
+    clearTimeout(pullDebounceTimer);
     if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
     if (firebaseSource) { try { firebaseSource.close(); } catch (e) { /* ignore */ } firebaseSource = null; }
     if (firebasePpdbSource) { try { firebasePpdbSource.close(); } catch (e) { /* ignore */ } firebasePpdbSource = null; }
@@ -1345,12 +1397,12 @@
     if (cfg.provider === 'firebase' && global.EventSource) {
       try {
         firebaseSource = new global.EventSource(buildFirebaseNodeUrl(cfg, '/mtstq_state.json'));
-        firebaseSource.addEventListener('put', function () { pullFromCloud(true); });
-        firebaseSource.addEventListener('patch', function () { pullFromCloud(true); });
+        firebaseSource.addEventListener('put', scheduleRealtimePull);
+        firebaseSource.addEventListener('patch', scheduleRealtimePull);
 
         firebasePpdbSource = new global.EventSource(buildFirebaseNodeUrl(cfg, '/ppdbApplicants.json'));
-        firebasePpdbSource.addEventListener('put', function () { pullFromCloud(true); });
-        firebasePpdbSource.addEventListener('patch', function () { pullFromCloud(true); });
+        firebasePpdbSource.addEventListener('put', scheduleRealtimePull);
+        firebasePpdbSource.addEventListener('patch', scheduleRealtimePull);
       } catch (e) { /* fallback to polling */ }
     }
 
