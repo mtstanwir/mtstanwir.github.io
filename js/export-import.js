@@ -205,8 +205,28 @@
     return 'print';
   }
 
-  function toPngDataUrl(src, maxDim) {
+  function formatLongDate(dateStr) {
+    if (!dateStr) return '-';
+    try {
+      const d = new Date(dateStr);
+      if (isNaN(d.getTime())) return dateStr;
+      return d.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+    } catch (e) {
+      return dateStr;
+    }
+  }
+
+  function extractSchoolLocation(school) {
+    if (school && school.city) return String(school.city).trim();
+    const addr = String((school && school.address) || '');
+    const m = addr.match(/(?:Kabupaten|Kab\.?|Kota)\s+([^,\-]+)/i);
+    if (m && m[1]) return m[1].trim();
+    return 'Lamongan';
+  }
+
+  function toPngDataUrl(src, maxDim, opacity) {
     maxDim = maxDim || 320;
+    const alpha = typeof opacity === 'number' ? opacity : 1;
     return new Promise(function (resolve) {
       if (!src) return resolve(null);
       const img = new Image();
@@ -220,6 +240,7 @@
           canvas.width = w;
           canvas.height = h;
           const ctx = canvas.getContext('2d');
+          ctx.globalAlpha = alpha;
           ctx.drawImage(img, 0, 0, w, h);
           resolve(canvas.toDataURL('image/png'));
         } catch (e) {
@@ -253,12 +274,16 @@
       });
     }
 
+    const cityName = extractSchoolLocation(school);
+    const longRegDate = formatLongDate(applicant.createdAt);
+
     if (global.jspdf && global.jspdf.jsPDF) {
       const doc = new global.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
       doc.setFillColor(15, 81, 50);
       doc.rect(0, 0, 210, 36, 'F');
 
       const logoPng = await toPngDataUrl(school.logo, 240);
+      const watermarkPng = await toPngDataUrl(school.logo, 420, 0.11);
       let textX = 15;
       if (logoPng) {
         try {
@@ -283,24 +308,36 @@
       doc.text('Tanggal Daftar: ' + formatDate(applicant.createdAt), 15, 55);
       doc.text('Jalur: ' + applicant.track + '   |   Status: ' + applicant.status, 15, 61);
 
-      let tableStartY = 68;
+      // Compact student photo aligned cleanly from "Nomor Pendaftaran" top (y=43) to "Jalur" bottom (y=63.5)
       if (showPhoto) {
         const photoPng = studentPhotoSrc ? await toPngDataUrl(studentPhotoSrc, 360) : null;
         doc.setDrawColor(180, 195, 185);
-        doc.rect(162, 42, 32, 40);
+        doc.rect(178, 42.5, 17.5, 21);
         if (photoPng) {
           try {
-            doc.addImage(photoPng, 'PNG', 163, 43, 30, 38);
+            doc.addImage(photoPng, 'PNG', 178.8, 43.3, 15.9, 19.4);
           } catch (e) {
-            doc.setFontSize(8);
-            doc.text('Pas Foto 3x4', 178, 63, { align: 'center' });
+            doc.setFontSize(6.5);
+            doc.text('Foto 3x4', 186.75, 54, { align: 'center' });
           }
         } else {
-          doc.setFontSize(8);
+          doc.setFontSize(6.5);
           doc.setTextColor(120, 120, 120);
-          doc.text('Pas Foto 3x4', 178, 63, { align: 'center' });
+          doc.text('Foto 3x4', 186.75, 54, { align: 'center' });
         }
-        tableStartY = 86;
+      }
+
+      const tableStartY = 69;
+
+      // Watermark school logo behind student details table
+      if (watermarkPng) {
+        try {
+          const wmSize = 72;
+          const wmX = (210 - wmSize) / 2;
+          const estTableH = Math.max(60, details.length * 8.5);
+          const wmY = tableStartY + Math.max(6, (estTableH - wmSize) / 2);
+          doc.addImage(watermarkPng, 'PNG', wmX, wmY, wmSize, wmSize);
+        } catch (e) { /* ignore */ }
       }
 
       if (typeof doc.autoTable === 'function') {
@@ -308,19 +345,46 @@
           startY: tableStartY,
           body: details,
           theme: 'grid',
-          styles: { fontSize: 9.5, cellPadding: 2.8 },
-          columnStyles: { 0: { fontStyle: 'bold', cellWidth: 56, fillColor: [242, 247, 244] } }
+          styles: { fontSize: 9.5, cellPadding: 2.8, fillColor: null, textColor: [30, 41, 59], lineColor: [203, 213, 225] },
+          columnStyles: { 0: { fontStyle: 'bold', cellWidth: 56, fillColor: null, textColor: [15, 81, 50] } }
         });
       }
-      const finalY = doc.lastAutoTable ? doc.lastAutoTable.finalY + 12 : 195;
-      doc.setFontSize(9);
-      doc.setTextColor(80, 80, 80);
-      doc.text('Simpan kartu ini sebagai bukti pendaftaran sah. Panitia PPDB ' + String(school.name || '') + '.', 15, finalY);
+
+      const afterTableY = doc.lastAutoTable ? doc.lastAutoTable.finalY : 175;
+      if (afterTableY > 246) {
+        doc.addPage();
+      }
+      const sigY = afterTableY > 246 ? 30 : Math.max(afterTableY + 14, 222);
+
+      // Footer note on bottom-left
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.5);
+      doc.setTextColor(90, 90, 90);
+      doc.text('Simpan kartu ini sebagai bukti pendaftaran sah.', 15, sigY + 18);
+
+      // Signature block on bottom-right
+      const sigX = 142;
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(10);
+      doc.setTextColor(30, 41, 59);
+      doc.text(cityName + ', ' + longRegDate, sigX, sigY);
+      doc.text('Ttd.', sigX, sigY + 6);
+
+      doc.setFont('helvetica', 'bold');
+      const signerLabel = 'PANITIA PPDB';
+      const labelY = sigY + 24;
+      doc.text(signerLabel, sigX, labelY);
+      const labelWidth = doc.getTextWidth(signerLabel);
+      doc.setDrawColor(30, 41, 59);
+      doc.setLineWidth(0.45);
+      doc.line(sigX, labelY + 1.2, sigX + labelWidth, labelY + 1.2);
+      doc.setFont('helvetica', 'normal');
+
       doc.save('Kartu_PPDB_' + applicant.regNumber + '.pdf');
       return;
     }
 
-    // Printable HTML fallback (with Logo & optional Student Photo)
+    // Printable HTML fallback (with Logo watermark, compact Student Photo & Panitia Signature)
     const win = global.open('', '_blank');
     if (!win) {
       global.print();
@@ -331,17 +395,20 @@
     }).join('');
     const photoHtml = showPhoto
       ? (studentPhotoSrc
-        ? '<img src="' + escHtml(studentPhotoSrc) + '" style="width:96px;height:120px;object-fit:cover;border:2px solid #0f5132;border-radius:6px;" />'
-        : '<div style="width:96px;height:120px;border:1px dashed #888;display:flex;align-items:center;justify-content:center;font-size:11px;color:#666;">Pas Foto 3x4</div>')
+        ? '<img src="' + escHtml(studentPhotoSrc) + '" style="width:58px;height:72px;object-fit:cover;border:1.5px solid #0f5132;border-radius:4px;" />'
+        : '<div style="width:58px;height:72px;border:1px dashed #888;display:flex;align-items:center;justify-content:center;font-size:10px;color:#666;">Foto 3x4</div>')
+      : '';
+    const watermarkHtml = school.logo
+      ? '<img src="' + escHtml(school.logo) + '" class="tbl-watermark" alt="" />'
       : '';
     win.document.write(
       '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Kartu PPDB ' + escHtml(applicant.regNumber) + '</title>' +
-      '<style>body{font-family:Arial,sans-serif;padding:24px;color:#111}.hdr{background:#0f5132;color:#fff;padding:14px 18px;border-radius:10px;display:flex;align-items:center;gap:14px}.hdr img{width:54px;height:54px;border-radius:8px;background:#fff}.top-meta{display:flex;justify-content:space-between;align-items:center;margin:16px 0}table{width:100%;border-collapse:collapse;font-size:13px}th,td{border:1px solid #cbd5e1;padding:8px;text-align:left}th{width:34%;background:#f2f7f4}</style>' +
+      '<style>body{font-family:Arial,sans-serif;padding:24px;color:#111}.hdr{background:#0f5132;color:#fff;padding:14px 18px;border-radius:10px;display:flex;align-items:center;gap:14px}.hdr img{width:54px;height:54px;border-radius:8px;background:#fff}.top-meta{display:flex;justify-content:space-between;align-items:center;margin:14px 0}.tbl-wrap{position:relative}.tbl-watermark{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:220px;height:220px;object-fit:contain;opacity:0.11;pointer-events:none;z-index:0}table{position:relative;z-index:1;width:100%;border-collapse:collapse;font-size:13px;background:transparent}th,td{border:1px solid #cbd5e1;padding:8px;text-align:left;background:transparent}th{width:34%;color:#0f5132}.card-ftr{display:flex;justify-content:space-between;align-items:flex-end;margin-top:28px}.sig-box{min-width:210px;text-align:left;font-size:13px;line-height:1.5}.sig-role{margin-top:38px;font-weight:bold;text-decoration:underline}</style>' +
       '</head><body>' +
       '<div class="hdr">' + (school.logo ? '<img src="' + escHtml(school.logo) + '" />' : '') + '<div><h2 style="margin:0;font-size:18px">' + escHtml(school.name) + '</h2><div style="font-size:12px;opacity:.9">' + escHtml(school.address) + ' - POS: ' + escHtml(school.postalCode) + '</div><div style="font-size:12px;font-weight:bold;margin-top:2px">KARTU BUKTI PENDAFTARAN PPDB</div></div></div>' +
-      '<div class="top-meta"><div><h3 style="margin:0;color:#0f5132">No. Pendaftaran: ' + escHtml(applicant.regNumber) + '</h3><div style="font-size:12px;color:#555;margin-top:4px">Tanggal: ' + escHtml(formatDate(applicant.createdAt)) + ' | Jalur: ' + escHtml(applicant.track) + ' | Status: ' + escHtml(applicant.status) + '</div></div>' + photoHtml + '</div>' +
-      '<table><tbody>' + rowsHtml + '</tbody></table>' +
-      '<p style="font-size:12px;color:#555;margin-top:16px">Simpan kartu ini sebagai bukti pendaftaran yang sah.</p>' +
+      '<div class="top-meta"><div><h3 style="margin:0;color:#0f5132">Nomor Pendaftaran: ' + escHtml(applicant.regNumber) + '</h3><div style="font-size:12px;color:#555;margin-top:4px">Tanggal Daftar: ' + escHtml(formatDate(applicant.createdAt)) + '<br>Jalur: ' + escHtml(applicant.track) + ' | Status: ' + escHtml(applicant.status) + '</div></div>' + photoHtml + '</div>' +
+      '<div class="tbl-wrap">' + watermarkHtml + '<table><tbody>' + rowsHtml + '</tbody></table></div>' +
+      '<div class="card-ftr"><div style="font-size:12px;color:#555">Simpan kartu ini sebagai bukti pendaftaran sah.</div><div class="sig-box"><div>' + escHtml(cityName + ', ' + longRegDate) + '</div><div>Ttd.</div><div class="sig-role">PANITIA PPDB</div></div></div>' +
       '<script>window.onload=function(){window.print();}<\/script></body></html>'
     );
     win.document.close();

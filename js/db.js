@@ -218,7 +218,7 @@
     return {
       meta: {
         schemaVersion: 6,
-        appVersion: '1.5.1',
+        appVersion: '1.5.2',
         lastUpdated: new Date().toISOString(),
         cloudSync: Object.assign({}, DEFAULT_CLOUD_SYNC)
       },
@@ -897,7 +897,7 @@
       loaded.meta = loaded.meta || {};
       const prevVer = loaded.meta.schemaVersion || 1;
       loaded.meta.schemaVersion = 6;
-      loaded.meta.appVersion = '1.5.1';
+      loaded.meta.appVersion = '1.5.2';
       if (prevVer < 2) {
         if (!loaded.school.heroBg) loaded.school.heroBg = fresh.school.heroBg;
         loaded.posts = (loaded.posts || []).map(function (p) {

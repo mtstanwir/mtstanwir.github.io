@@ -1,7 +1,7 @@
 {
   "appName": "MTs Tanwirul Qulub Portal",
-  "version": "1.5.1",
+  "version": "1.5.2",
   "buildDate": "2026-12-16",
-  "notes": "Perbaikan bug form/input ter-reset saat sinkronisasi real-time latar belakang (Firebase poll/SSE/visibilitychange)",
+  "notes": "Pembaruan desain Kartu PPDB PDF: foto sejajar baris Nomor-Jalur, watermark logo sekolah di belakang tabel, dan blok tanda tangan PANITIA PPDB (bold + underline) di pojok kanan bawah",
   "minAndroidVersion": 24
 }
