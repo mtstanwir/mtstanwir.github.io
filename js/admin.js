@@ -350,7 +350,7 @@
       st.school.missions = String(fd.get('missions') || '').split(/\r?\n/).map(function (s) { return s.trim(); }).filter(Boolean);
       st.school.history = String(fd.get('history') || '').trim();
       st.school.facilities = String(fd.get('facilities') || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean);
-      await db.saveState(st);
+      await db.saveState(st, { immediateCloud: true });
       app.syncChrome();
       app.toast('Identitas, logo & background madrasah berhasil diperbarui!', 'success');
       render();
@@ -385,7 +385,7 @@
     body.querySelector('#adm-theme-reset').addEventListener('click', async function () {
       const st = db.getState();
       st.theme = Object.assign({}, db.DEFAULT_THEME);
-      await db.saveState(st);
+      await db.saveState(st, { immediateCloud: true });
       app.syncChrome();
       app.toast('Warna website dikembalikan ke tema awal.', 'success');
       render();
@@ -412,7 +412,7 @@
         heroBgAngle: Number(fd.get('heroBgAngle') || 115),
         heroBgOpacity: Number(fd.get('heroBgOpacity') == null ? 78 : fd.get('heroBgOpacity'))
       };
-      await db.saveState(st);
+      await db.saveState(st, { immediateCloud: true });
       app.syncChrome();
       app.toast('Warna & gradasi website berhasil diperbarui!', 'success');
       render();
@@ -439,7 +439,7 @@
           allowProfileEdit: fd.get('tch_allowProfileEdit') === 'on'
         }
       };
-      await db.saveState(st);
+      await db.saveState(st, { immediateCloud: true });
       app.toast('Pengaturan tampilan menu akun Guru & Siswa disimpan!', 'success');
       render();
     });
@@ -611,7 +611,7 @@
         const parts = line.split('|').map(function (p) { return p.trim(); });
         return { id: 'C' + (idx + 1), name: parts[0] || 'Panitia', role: parts[1] || 'Panitia PPDB', phone: parts[2] || '' };
       });
-      await db.saveState(st);
+      await db.saveState(st, { immediateCloud: true });
       app.syncChrome();
       app.toast('Pengaturan PPDB disimpan.', 'success');
       render();
@@ -629,7 +629,7 @@
         if (rq) f.required = rq.checked;
       });
       st.ppdbConfig.formFields = list;
-      await db.saveState(st);
+      await db.saveState(st, { immediateCloud: true });
       app.toast('Pertanyaan formulir PPDB disimpan!', 'success');
       render();
     });
@@ -696,7 +696,7 @@
         if (en) d.enabled = en.checked;
         if (rq) d.required = rq.checked;
       });
-      await db.saveState(st);
+      await db.saveState(st, { immediateCloud: true });
       app.toast('Pengaturan dokumen upload PPDB disimpan!', 'success');
       render();
     });
@@ -840,7 +840,7 @@
         if (!confirm('Hapus data pendaftar ini?')) return;
         const st = db.getState();
         st.ppdbApplicants = st.ppdbApplicants.filter(function (x) { return x.id !== btn.getAttribute('data-del-app'); });
-        await db.saveState(st, { immediateCloud: true });
+        await db.saveState(st, { immediateCloud: true, authoritativeApplicants: true });
         app.toast('Pendaftar dihapus.', 'success');
         render();
       });

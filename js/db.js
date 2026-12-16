@@ -218,8 +218,9 @@
     return {
       meta: {
         schemaVersion: 6,
-        appVersion: '1.5.2',
-        lastUpdated: new Date().toISOString(),
+        appVersion: '1.5.3',
+        lastUpdated: '2026-01-01T00:00:00.000Z',
+        isSeed: true,
         cloudSync: Object.assign({}, DEFAULT_CLOUD_SYNC)
       },
       theme: Object.assign({}, DEFAULT_THEME),
@@ -864,6 +865,71 @@
     }
   }
 
+  function toArray(val, fallback) {
+    if (Array.isArray(val)) return val.filter(function (x) { return x !== null && x !== undefined; });
+    if (val && typeof val === 'object') {
+      return Object.keys(val).sort(function (a, b) {
+        const na = Number(a), nb = Number(b);
+        return (!isNaN(na) && !isNaN(nb)) ? (na - nb) : String(a).localeCompare(String(b));
+      }).map(function (k) { return val[k]; }).filter(function (x) { return x !== null && x !== undefined; });
+    }
+    return Array.isArray(fallback) ? fallback : [];
+  }
+
+  function sanitizeState(st) {
+    if (!st || typeof st !== 'object') return st;
+    st.meta = st.meta || {};
+    st.theme = Object.assign({}, DEFAULT_THEME, st.theme || {});
+    st.visibility = Object.assign(JSON.parse(JSON.stringify(DEFAULT_VISIBILITY)), st.visibility || {});
+    st.visibility.student = Object.assign({}, DEFAULT_VISIBILITY.student, st.visibility.student || {});
+    st.visibility.teacher = Object.assign({}, DEFAULT_VISIBILITY.teacher, st.visibility.teacher || {});
+
+    st.school = st.school || {};
+    st.school.missions = toArray(st.school.missions, []);
+    st.school.facilities = toArray(st.school.facilities, []);
+    if (typeof st.school.showAddressOnHome === 'undefined') st.school.showAddressOnHome = true;
+
+    st.ppdbConfig = st.ppdbConfig || {};
+    st.ppdbConfig.academicYear = String(st.ppdbConfig.academicYear || '2026/2027');
+    st.ppdbConfig.quota = Math.max(1, Number(st.ppdbConfig.quota) || 120);
+    st.ppdbConfig.nextNumber = Math.max(1, Number(st.ppdbConfig.nextNumber) || 1);
+    if (typeof st.ppdbConfig.isOpen === 'undefined') st.ppdbConfig.isOpen = true;
+    if (typeof st.ppdbConfig.showPhotoOnCard === 'undefined') st.ppdbConfig.showPhotoOnCard = true;
+    if (typeof st.ppdbConfig.showSummaryOnPublic === 'undefined') st.ppdbConfig.showSummaryOnPublic = true;
+    st.ppdbConfig.tracks = toArray(st.ppdbConfig.tracks, ['Reguler']);
+    st.ppdbConfig.requirements = toArray(st.ppdbConfig.requirements, []);
+    st.ppdbConfig.contacts = toArray(st.ppdbConfig.contacts, []);
+    st.ppdbConfig.requiredDocs = toArray(st.ppdbConfig.requiredDocs, []).map(function (d) {
+      return Object.assign({ enabled: true, required: false }, d || {});
+    });
+    st.ppdbConfig.formFields = st.ppdbConfig.formFields == null
+      ? getDefaultPpdbFormFields()
+      : toArray(st.ppdbConfig.formFields, []);
+
+    st.users = toArray(st.users, []);
+    st.teachers = toArray(st.teachers, []);
+    st.students = toArray(st.students, []);
+    st.classes = toArray(st.classes, []);
+    st.subjects = toArray(st.subjects, []);
+    st.extracurriculars = toArray(st.extracurriculars, []);
+    st.posts = toArray(st.posts, []);
+    st.gallery = toArray(st.gallery, []);
+    st.slideshow = toArray(st.slideshow, []);
+    st.attendance = toArray(st.attendance, []);
+    st.grades = toArray(st.grades, []);
+    st.tasks = toArray(st.tasks, []);
+    st.fees = toArray(st.fees, []);
+    st.calendar = toArray(st.calendar, []);
+    st.ppdbApplicants = toArray(st.ppdbApplicants, []).map(function (a) {
+      a = a || {};
+      a.student = a.student || {};
+      a.parents = a.parents || {};
+      a.documents = a.documents || {};
+      return a;
+    });
+    return st;
+  }
+
   async function initDB() {
     let loaded = await idbGet(STORE_STATE, STATE_KEY);
     if (!loaded) {
@@ -878,26 +944,26 @@
       const remoteUpdated = String((remoteBundle.state.meta && remoteBundle.state.meta.lastUpdated) || '');
       const localUpdated = String((loaded && loaded.meta && loaded.meta.lastUpdated) || '');
       if (!loaded || (remoteUpdated && remoteUpdated > localUpdated)) {
-        loaded = remoteBundle.state;
+        loaded = sanitizeState(remoteBundle.state);
         if (remoteBundle.files && typeof remoteBundle.files === 'object') {
           const entries = Object.entries(remoteBundle.files);
           for (let i = 0; i < entries.length; i++) {
             await saveFile(entries[i][0], entries[i][1]);
           }
         }
-        await saveState(loaded);
+        await saveState(loaded, { skipCloud: true, preserveLastUpdated: true });
       }
     }
 
     if (!loaded || !loaded.school || !loaded.users) {
-      loaded = createSeedData();
-      await saveState(loaded);
+      loaded = sanitizeState(createSeedData());
+      await saveState(loaded, { skipCloud: true, preserveLastUpdated: true });
     } else if (!loaded.meta || (loaded.meta.schemaVersion || 1) < 6) {
       const fresh = createSeedData();
       loaded.meta = loaded.meta || {};
       const prevVer = loaded.meta.schemaVersion || 1;
       loaded.meta.schemaVersion = 6;
-      loaded.meta.appVersion = '1.5.2';
+      loaded.meta.appVersion = '1.5.3';
       if (prevVer < 2) {
         if (!loaded.school.heroBg) loaded.school.heroBg = fresh.school.heroBg;
         loaded.posts = (loaded.posts || []).map(function (p) {
@@ -931,7 +997,11 @@
       } else if (typeof loaded.meta.cloudSync.autoSync === 'undefined') {
         loaded.meta.cloudSync.autoSync = true;
       }
-      await saveState(loaded, { skipCloud: true });
+      loaded = sanitizeState(loaded);
+      await saveState(loaded, { skipCloud: true, preserveLastUpdated: true });
+    } else {
+      loaded = sanitizeState(loaded);
+      loaded.meta.appVersion = '1.5.3';
     }
 
     currentState = loaded;
@@ -1024,8 +1094,10 @@
     opts = opts || {};
     if (nextState) currentState = nextState;
     if (!currentState) return false;
+    sanitizeState(currentState);
     currentState.meta = currentState.meta || {};
     if (!opts.preserveLastUpdated) {
+      delete currentState.meta.isSeed;
       currentState.meta.lastUpdated = new Date().toISOString();
     }
     const ok = await idbPut(STORE_STATE, STATE_KEY, currentState);
@@ -1040,12 +1112,15 @@
     const cfg = currentState.meta.cloudSync;
     if (!opts.skipCloud && cfg && cfg.enabled && cfg.endpointUrl && cfg.autoSync !== false) {
       if (opts.immediateCloud) {
-        syncToCloud().catch(function () { /* silent retry on next sync */ });
+        clearTimeout(pushTimer);
+        try {
+          await syncToCloud(opts);
+        } catch (e) { /* silent retry on next sync */ }
       } else {
         clearTimeout(pushTimer);
         pushTimer = setTimeout(function () {
-          syncToCloud().catch(function () { /* ignore background sync error */ });
-        }, 350);
+          syncToCloud(opts).catch(function () { /* ignore background sync error */ });
+        }, 250);
       }
     }
     return true;
@@ -1124,8 +1199,8 @@
     if (!bundle || !bundle.state || !bundle.state.school || !bundle.state.users) {
       throw new Error('Format file backup database tidak valid.');
     }
-    currentState = bundle.state;
-    await saveState(currentState);
+    currentState = sanitizeState(bundle.state);
+    await saveState(currentState, { immediateCloud: true });
     if (bundle.files && typeof bundle.files === 'object') {
       await idbClearFiles();
       const entries = Object.entries(bundle.files);
@@ -1198,6 +1273,7 @@
 
   function mergeIncomingState(incoming, opts) {
     opts = opts || {};
+    sanitizeState(incoming);
     const prevIds = new Set(((currentState && currentState.ppdbApplicants) || []).map(function (a) { return a.id; }));
     const incomingApps = Array.isArray(incoming.ppdbApplicants) ? incoming.ppdbApplicants : [];
     const incomingIds = new Set(incomingApps.map(function (a) { return a.id; }));
@@ -1208,6 +1284,12 @@
     });
     const localUpdated = String((currentState && currentState.meta && currentState.meta.lastUpdated) || '');
     const remoteUpdated = String((incoming && incoming.meta && incoming.meta.lastUpdated) || '');
+    const localIsSeed = Boolean(currentState && currentState.meta && currentState.meta.isSeed);
+    const remoteIsSeed = Boolean(incoming && incoming.meta && incoming.meta.isSeed);
+
+    if (remoteIsSeed && !localIsSeed && !opts.applicantsActuallyChanged && addedApplicants.length === 0) {
+      return { changed: false, addedApplicants: [] };
+    }
 
     if (!opts.authoritativeApplicants && localOnly.length > 0 && localUpdated > remoteUpdated) {
       incoming.ppdbApplicants = incomingApps.concat(localOnly);
@@ -1218,7 +1300,7 @@
       return { changed: false, addedApplicants: [] };
     }
 
-    const isRemoteNewer = Boolean(remoteUpdated && (!localUpdated || remoteUpdated > localUpdated));
+    const isRemoteNewer = Boolean((localIsSeed && !remoteIsSeed) || (remoteUpdated && (!localUpdated || remoteUpdated > localUpdated)));
     if (opts.forceAccept || opts.applicantsActuallyChanged || addedApplicants.length > 0 || isRemoteNewer) {
       currentState = incoming;
       return { changed: true, addedApplicants: addedApplicants };
@@ -1227,16 +1309,35 @@
   }
 
   // Real-Time Cloud Sync (Firebase Realtime DB SSE, Google Apps Script, or Supabase REST)
-  async function syncToCloud() {
+  async function syncToCloud(opts) {
+    opts = opts || {};
     const cfg = currentState && currentState.meta && currentState.meta.cloudSync;
     if (!cfg || !cfg.enabled || !cfg.endpointUrl) {
       throw new Error('Sinkronisasi Cloud belum diaktifkan atau URL endpoint masih kosong.');
     }
+    sanitizeState(currentState);
     const nowIso = new Date().toISOString();
     let res;
     if (cfg.provider === 'firebase') {
       const stateUrl = buildFirebaseNodeUrl(cfg, '/mtstq_state.json');
       const appsUrl = buildFirebaseNodeUrl(cfg, '/ppdbApplicants.json');
+      // Merge any concurrent remote registrants unless deletion/override is explicitly authoritative
+      if (!opts.authoritativeApplicants) {
+        try {
+          const curAppsResp = await fetch(appsUrl, { cache: 'no-store' });
+          if (curAppsResp.ok) {
+            const remoteMap = await curAppsResp.json();
+            const remoteArr = normalizeApplicantsMapToArray(remoteMap);
+            const localIds = new Set((currentState.ppdbApplicants || []).map(function (a) { return a.regNumber || a.id; }));
+            remoteArr.forEach(function (ra) {
+              const rk = ra && (ra.regNumber || ra.id);
+              if (rk && !localIds.has(rk)) {
+                currentState.ppdbApplicants.push(ra);
+              }
+            });
+          }
+        } catch (e) { /* continue with local applicants */ }
+      }
       const appsMap = {};
       (currentState.ppdbApplicants || []).forEach(function (a) {
         if (a && (a.regNumber || a.id)) appsMap[a.regNumber || a.id] = a;
@@ -1311,15 +1412,21 @@
       const remoteState = await resState.json();
       const remoteAppsMap = resApps.ok ? await resApps.json() : null;
 
-      // If Firebase is completely blank, initialize it once with current seed/local state
-      if (!remoteState && !remoteAppsMap) {
-        try { await syncToCloud(); } catch (e) { /* ignore */ }
+      // If Firebase is completely blank, initialize it once cleanly (keeping seed timestamp low)
+      if (resState.ok && resApps.ok && remoteState === null && remoteAppsMap === null) {
+        try { await syncToCloud({ authoritativeApplicants: true }); } catch (e) { /* ignore */ }
         return currentState;
       }
 
-      const baseState = (remoteState && remoteState.school && remoteState.users)
-        ? remoteState
-        : JSON.parse(JSON.stringify(currentState));
+      const localUpdated = String((currentState && currentState.meta && currentState.meta.lastUpdated) || '');
+      const remoteUpdated = String((remoteState && remoteState.meta && remoteState.meta.lastUpdated) || '');
+      const remoteStateValid = Boolean(remoteState && remoteState.school && remoteState.users);
+      const localIsSeed = Boolean(currentState && currentState.meta && currentState.meta.isSeed);
+      const remoteIsSeed = Boolean(remoteState && remoteState.meta && remoteState.meta.isSeed);
+      const useRemoteState = remoteStateValid && !remoteIsSeed && (
+        localIsSeed || !localUpdated || remoteUpdated > localUpdated
+      );
+      const baseState = sanitizeState(useRemoteState ? remoteState : JSON.parse(JSON.stringify(currentState)));
 
       let appsChanged = false;
       if (remoteAppsMap) {

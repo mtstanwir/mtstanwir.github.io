@@ -538,23 +538,29 @@
     const el = document.getElementById('view-ppdb');
     if (!el || !state) return;
 
-    const ppdb = state.ppdbConfig;
-    const total = state.ppdbApplicants.length;
-    const remaining = Math.max(0, ppdb.quota - total);
-    const pct = Math.min(100, Math.round((total / Math.max(1, ppdb.quota)) * 100));
+    const ppdb = state.ppdbConfig || {};
+    const applicants = Array.isArray(state.ppdbApplicants) ? state.ppdbApplicants : [];
+    const tracks = Array.isArray(ppdb.tracks) ? ppdb.tracks : [];
+    const quota = Math.max(1, Number(ppdb.quota) || 100);
+    const total = applicants.length;
+    const remaining = Math.max(0, quota - total);
+    const pct = Math.min(100, Math.round((total / quota) * 100));
     const user = app.getCurrentUser();
     const isAdmin = Boolean(user && user.role === 'admin');
     if (ppdbActiveTab === 'export' && !isAdmin) {
       ppdbActiveTab = 'form';
     }
+    if (!['form', 'info', 'status', 'export'].includes(ppdbActiveTab)) {
+      ppdbActiveTab = 'form';
+    }
 
     // Track breakdown
-    const trackCounts = ppdb.tracks.map(function (tr) {
-      const cnt = state.ppdbApplicants.filter(function (a) { return a.track === tr; }).length;
+    const trackCounts = tracks.map(function (tr) {
+      const cnt = applicants.filter(function (a) { return a && a.track === tr; }).length;
       return { track: tr, count: cnt };
     });
 
-    const ppdbTitle = ppdb.pageTitle || ('PPDB Online ' + state.school.name);
+    const ppdbTitle = ppdb.pageTitle || ('PPDB Online ' + ((state.school && state.school.name) || 'MTs Tanwirul Qulub'));
 
     el.innerHTML = `
       <div class="dash-header">
@@ -562,10 +568,10 @@
           <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
             <div>
               <h1 style="margin:0;font-size:1.55rem;">${io.escHtml(ppdbTitle)}</h1>
-              <p style="margin:4px 0 0;opacity:.9;">Tahun Ajaran ${io.escHtml(ppdb.academicYear)} • ${io.escHtml(ppdb.scheduleText)}</p>
+              <p style="margin:4px 0 0;opacity:.9;">Tahun Ajaran ${io.escHtml(ppdb.academicYear || '2026/2027')} • ${io.escHtml(ppdb.scheduleText || '')}</p>
             </div>
-            <span class="badge ${ppdb.isOpen ? 'badge-success' : 'badge-danger'}" style="font-size:.86rem;padding:6px 14px;">
-              ${ppdb.isOpen ? '● Pendaftaran Dibuka' : '● Pendaftaran Ditutup'}
+            <span class="badge ${ppdb.isOpen !== false ? 'badge-success' : 'badge-danger'}" style="font-size:.86rem;padding:6px 14px;">
+              ${ppdb.isOpen !== false ? '● Pendaftaran Dibuka' : '● Pendaftaran Ditutup'}
             </span>
           </div>
         </div>
@@ -580,7 +586,7 @@
             </div>
             <div class="card card-compact">
               <div class="text-xs text-muted">Kuota Penerimaan</div>
-              <strong style="font-size:1.5rem;">${ppdb.quota} Kursi</strong>
+              <strong style="font-size:1.5rem;">${quota} Kursi</strong>
             </div>
             <div class="card card-compact">
               <div class="text-xs text-muted">Sisa Kuota Tersedia</div>
@@ -648,19 +654,24 @@
 
   function renderPPDBForm(container, state) {
     const { db, io, app } = getHelpers();
-    const ppdb = state.ppdbConfig;
-    const nextReg = 'PPDB-' + (ppdb.academicYear.split('/')[0] || '2026') + '-' + String(ppdb.nextNumber).padStart(4, '0');
+    const ppdb = state.ppdbConfig || {};
+    const yearPrefix = String(ppdb.academicYear || '2026/2027').split('/')[0] || '2026';
+    const nextReg = 'PPDB-' + yearPrefix + '-' + String(Number(ppdb.nextNumber) || 1).padStart(4, '0');
 
-    if (!ppdb.isOpen) {
+    if (ppdb.isOpen === false) {
       container.innerHTML = `<div class="alert alert-warning">Pendaftaran PPDB saat ini sedang ditutup oleh Admin Madrasah. Silakan hubungi panitia untuk informasi lebih lanjut.</div>`;
       return;
     }
 
-    const allFields = (ppdb.formFields || db.getDefaultPpdbFormFields()).filter(function (f) { return f.enabled !== false; });
+    const rawFields = Array.isArray(ppdb.formFields) ? ppdb.formFields : db.getDefaultPpdbFormFields();
+    const allFields = rawFields.filter(function (f) { return f && f.enabled !== false; });
     const studentFields = allFields.filter(function (f) { return f.section === 'student'; });
     const parentFields = allFields.filter(function (f) { return f.section === 'parents'; });
     const customFields = allFields.filter(function (f) { return f.section !== 'student' && f.section !== 'parents'; });
-    const activeDocs = (ppdb.requiredDocs || []).filter(function (d) { return d.enabled !== false; });
+    const activeDocs = (Array.isArray(ppdb.requiredDocs) ? ppdb.requiredDocs : []).filter(function (d) { return d && d.enabled !== false; });
+    const tracks = Array.isArray(ppdb.tracks) && ppdb.tracks.length ? ppdb.tracks : ['Reguler'];
+    const contacts = Array.isArray(ppdb.contacts) ? ppdb.contacts : [];
+    const requirements = Array.isArray(ppdb.requirements) ? ppdb.requirements : [];
 
     container.innerHTML = `
       <div class="ppdb-layout">
@@ -670,7 +681,7 @@
               <h3 style="margin:0;color:var(--primary-dark);">Formulir Pendaftaran Calon Siswa Baru</h3>
               <div class="text-xs text-muted">Perkiraan Nomor Pendaftaran Otomatis: <strong style="color:var(--primary);">${io.escHtml(nextReg)}</strong></div>
             </div>
-            <span class="badge badge-accent">TA ${io.escHtml(ppdb.academicYear)}</span>
+            <span class="badge badge-accent">TA ${io.escHtml(ppdb.academicYear || '2026/2027')}</span>
           </div>
 
           <h4 style="margin:4px 0 0;color:var(--primary);">A. Identitas Calon Siswa</h4>
@@ -678,7 +689,7 @@
             <div class="form-group">
               <label>Jalur Pendaftaran <span style="color:var(--danger);">*</span></label>
               <select name="track" required>
-                ${ppdb.tracks.map(function (t) { return `<option value="${io.escHtml(t)}">${io.escHtml(t)}</option>`; }).join('')}
+                ${tracks.map(function (t) { return `<option value="${io.escHtml(t)}">${io.escHtml(t)}</option>`; }).join('')}
               </select>
             </div>
             ${studentFields.map(function (f) { return renderDynamicPpdbField(f, io); }).join('')}
@@ -727,7 +738,7 @@
             <h4 style="margin-top:0;color:var(--primary-dark);">📞 Pusat Informasi Pendaftaran</h4>
             <p class="text-xs text-muted">Jika mengalami kendala saat mengisi formulir atau mengunggah berkas, hubungi panitia PPDB:</p>
             <div class="form-stack">
-              ${ppdb.contacts.map(function (ct) {
+              ${contacts.map(function (ct) {
                 return `
                   <div style="padding:10px;border:1px solid var(--border);border-radius:9px;background:var(--surface-2);">
                     <strong style="font-size:.9rem;">${io.escHtml(ct.name)}</strong>
@@ -745,7 +756,7 @@
           <div class="card">
             <h4 style="margin-top:0;color:var(--primary-dark);">📋 Ringkasan Persyaratan</h4>
             <ul style="padding-left:18px;margin:0;font-size:.84rem;">
-              ${ppdb.requirements.map(function (r) { return `<li style="margin-bottom:5px;">${io.escHtml(r)}</li>`; }).join('')}
+              ${requirements.map(function (r) { return `<li style="margin-bottom:5px;">${io.escHtml(r)}</li>`; }).join('')}
             </ul>
           </div>
         </div>
@@ -867,17 +878,20 @@
 
   function renderPPDBInfo(container, state, trackCounts) {
     const { io } = getHelpers();
-    const ppdb = state.ppdbConfig;
+    const ppdb = state.ppdbConfig || {};
+    const safeCounts = Array.isArray(trackCounts) ? trackCounts : [];
+    const reqs = Array.isArray(ppdb.requirements) ? ppdb.requirements : [];
+    const cts = Array.isArray(ppdb.contacts) ? ppdb.contacts : [];
     container.innerHTML = `
       <div class="grid-2">
         <div class="card">
           <h3 style="margin-top:0;color:var(--primary-dark);">Jadwal &amp; Jalur Penerimaan</h3>
-          <div class="alert alert-info mb-2"><strong>Jadwal:</strong> ${io.escHtml(ppdb.scheduleText)}</div>
+          <div class="alert alert-info mb-2"><strong>Jadwal:</strong> ${io.escHtml(ppdb.scheduleText || '')}</div>
           <div class="table-wrap">
             <table>
               <thead><tr><th>Jalur Penerimaan</th><th>Jumlah Pendaftar</th></tr></thead>
               <tbody>
-                ${trackCounts.map(function (tc) {
+                ${safeCounts.map(function (tc) {
                   return `<tr><td><strong>${io.escHtml(tc.track)}</strong></td><td>${tc.count} Calon Siswa</td></tr>`;
                 }).join('')}
               </tbody>
@@ -885,7 +899,7 @@
           </div>
           <h4 class="mt-3 mb-2">Persyaratan Pendaftaran</h4>
           <ol style="padding-left:18px;margin:0;font-size:.9rem;">
-            ${ppdb.requirements.map(function (r) { return `<li style="margin-bottom:6px;">${io.escHtml(r)}</li>`; }).join('')}
+            ${reqs.map(function (r) { return `<li style="margin-bottom:6px;">${io.escHtml(r)}</li>`; }).join('')}
           </ol>
         </div>
 
@@ -893,7 +907,7 @@
           <h3 style="margin-top:0;color:var(--primary-dark);">Nomor Telepon Informasi Pendaftaran</h3>
           <p class="text-sm text-muted">Hubungi kontak panitia resmi di bawah ini via Telepon atau WhatsApp:</p>
           <div class="form-stack">
-            ${ppdb.contacts.map(function (ct) {
+            ${cts.map(function (ct) {
               return `
                 <div class="card card-compact" style="box-shadow:none;background:var(--surface-2);display:flex;flex-direction:column;align-items:flex-start;gap:8px;">
                   <div>

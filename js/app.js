@@ -212,15 +212,28 @@
     navigate('admin');
   }
 
+  function renderViewSafely(viewId, fn) {
+    try {
+      fn();
+    } catch (err) {
+      const sec = document.getElementById('view-' + viewId);
+      if (sec) {
+        sec.innerHTML = '<div class="container" style="padding:24px 0;"><div class="alert alert-danger">Gagal memuat halaman (' + String((err && err.message) || err) + '). Silakan muat ulang halaman.</div></div>';
+      }
+    }
+  }
+
   function refreshActiveView() {
-    if (currentView === 'home') global.MTsPublic.renderHome();
-    else if (currentView === 'profile') global.MTsPublic.renderProfile();
-    else if (currentView === 'info') global.MTsPublic.renderInfo();
-    else if (currentView === 'gallery') global.MTsPublic.renderGallery();
-    else if (currentView === 'ppdb') global.MTsPublic.renderPPDB();
-    else if (currentView === 'admin') global.MTsAdmin.render();
-    else if (currentView === 'teacher') global.MTsTeacher.render();
-    else if (currentView === 'student') global.MTsStudent.render();
+    renderViewSafely(currentView, function () {
+      if (currentView === 'home') global.MTsPublic.renderHome();
+      else if (currentView === 'profile') global.MTsPublic.renderProfile();
+      else if (currentView === 'info') global.MTsPublic.renderInfo();
+      else if (currentView === 'gallery') global.MTsPublic.renderGallery();
+      else if (currentView === 'ppdb') global.MTsPublic.renderPPDB();
+      else if (currentView === 'admin') global.MTsAdmin.render();
+      else if (currentView === 'teacher') global.MTsTeacher.render();
+      else if (currentView === 'student') global.MTsStudent.render();
+    });
   }
 
   function canSafelyRefreshView() {
@@ -415,14 +428,16 @@
       btn.classList.toggle('active', target === view || isAcc);
     });
 
-    if (view === 'home') global.MTsPublic.renderHome();
-    else if (view === 'profile') global.MTsPublic.renderProfile();
-    else if (view === 'info') global.MTsPublic.renderInfo();
-    else if (view === 'gallery') global.MTsPublic.renderGallery();
-    else if (view === 'ppdb') global.MTsPublic.renderPPDB();
-    else if (view === 'admin') global.MTsAdmin.render();
-    else if (view === 'teacher') global.MTsTeacher.render();
-    else if (view === 'student') global.MTsStudent.render();
+    renderViewSafely(view, function () {
+      if (view === 'home') global.MTsPublic.renderHome();
+      else if (view === 'profile') global.MTsPublic.renderProfile();
+      else if (view === 'info') global.MTsPublic.renderInfo();
+      else if (view === 'gallery') global.MTsPublic.renderGallery();
+      else if (view === 'ppdb') global.MTsPublic.renderPPDB();
+      else if (view === 'admin') global.MTsAdmin.render();
+      else if (view === 'teacher') global.MTsTeacher.render();
+      else if (view === 'student') global.MTsStudent.render();
+    });
 
     runMotion(view);
     updateScrollProgressLine();
