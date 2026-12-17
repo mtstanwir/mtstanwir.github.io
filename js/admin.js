@@ -169,13 +169,19 @@
             </div>
           </div>
           <div class="form-grid" style="padding:12px;background:var(--surface-2);border-radius:10px;border:1px solid var(--border);">
-            <div class="form-group"><label>Tampilkan Slideshow Gambar Kegiatan di Beranda?</label>
+            <div class="form-group"><label>Tampilkan Slideshow Kegiatan (Mode Desktop)?</label>
               <select name="showHeroSlideshow">
-                <option value="1" ${sc.showHeroSlideshow !== false ? 'selected' : ''}>Ya, Tampilkan Slideshow Kegiatan</option>
-                <option value="0" ${sc.showHeroSlideshow === false ? 'selected' : ''}>Tidak, Sembunyikan Slideshow</option>
+                <option value="1" ${sc.showHeroSlideshow !== false ? 'selected' : ''}>Ya, Tampilkan di Desktop</option>
+                <option value="0" ${sc.showHeroSlideshow === false ? 'selected' : ''}>Tidak, Sembunyikan</option>
               </select>
             </div>
-            <div class="form-group"><label>Mode Background Beranda (Hero)</label>
+            <div class="form-group"><label>Tampilkan Slideshow Kegiatan (Mode HP / Mobile)?</label>
+              <select name="showHeroSlideshowMobile">
+                <option value="1" ${sc.showHeroSlideshowMobile !== false ? 'selected' : ''}>Ya, Tampilkan di Bawah Hero HP</option>
+                <option value="0" ${sc.showHeroSlideshowMobile === false ? 'selected' : ''}>Tidak, Sembunyikan di HP</option>
+              </select>
+            </div>
+            <div class="form-group full"><label>Mode Background Beranda (Hero)</label>
               <select name="heroBgDisplayMode" id="adm-bg-display-mode">
                 <option value="single" ${draftBgMode === 'single' ? 'selected' : ''}>1 Gambar Statis (Foto Sekolah)</option>
                 <option value="slideshow" ${draftBgMode === 'slideshow' ? 'selected' : ''}>Slideshow (Gambar Background Berubah-ubah)</option>
@@ -261,6 +267,16 @@
                 <div class="form-group full">
                   <label>Tingkat Transparansi / Kepekatan Lapisan: <strong id="adm-hero-alpha-val">${Number(th.heroBgOpacity == null ? 78 : th.heroBgOpacity)}%</strong></label>
                   <input type="range" name="heroBgOpacity" id="adm-hero-alpha" min="0" max="100" value="${Number(th.heroBgOpacity == null ? 78 : th.heroBgOpacity)}" style="min-height:auto;padding:0;" />
+                </div>
+                <div class="form-group"><label>Efek Gambar Background</label>
+                  <select name="heroBgBlurMode" id="adm-hero-blur-mode">
+                    <option value="clear" ${th.heroBgBlurMode !== 'blur' ? 'selected' : ''}>Mode Jelas / Tajam (Tanpa Blur)</option>
+                    <option value="blur" ${th.heroBgBlurMode === 'blur' ? 'selected' : ''}>Mode Blur</option>
+                  </select>
+                </div>
+                <div class="form-group ${th.heroBgBlurMode === 'blur' ? '' : 'hidden'}" id="adm-hero-blur-wrap">
+                  <label>Tingkat Blur: <strong id="adm-hero-blur-val">${Number(th.heroBgBlur || 4)}px</strong></label>
+                  <input type="range" name="heroBgBlur" id="adm-hero-blur" min="1" max="20" value="${Math.max(1, Number(th.heroBgBlur || 4))}" style="min-height:auto;padding:0;" />
                 </div>
               </div>
             </div>
@@ -358,7 +374,7 @@
     body.querySelector('#adm-bg-slides-add').addEventListener('change', async function (e) {
       const files = Array.from(e.target.files || []);
       for (let i = 0; i < files.length; i++) {
-        const res = await io.readAndCompressFile(files[i], 1100, 0.74);
+        const res = await io.readAndCompressFile(files[i], 1920, 0.86);
         draftBgSlides.push({ id: db.uid('BG'), image: res.dataUrl });
       }
       renderBgSlidesList();
@@ -376,7 +392,7 @@
     body.querySelector('#adm-bg-file').addEventListener('change', async function (e) {
       const f = e.target.files && e.target.files[0];
       if (!f) return;
-      const res = await io.readAndCompressFile(f, 1100, 0.74);
+      const res = await io.readAndCompressFile(f, 1920, 0.86);
       draftHeroBg = res.dataUrl;
       body.querySelector('#adm-bg-prev').src = draftHeroBg;
       if (bgModeSel && bgModeSel.value === 'color') {
@@ -407,6 +423,7 @@
       st.school.logo = draftLogo;
       st.school.heroBg = draftHeroBg;
       st.school.showHeroSlideshow = fd.get('showHeroSlideshow') !== '0';
+      st.school.showHeroSlideshowMobile = fd.get('showHeroSlideshowMobile') !== '0';
       st.school.heroBgDisplayMode = fd.get('heroBgDisplayMode') || draftBgMode || 'single';
       st.school.heroBgSlides = draftBgSlides;
       st.school.name = String(fd.get('name') || '').trim();
@@ -443,6 +460,18 @@
     const heroAlphaVal = body.querySelector('#adm-hero-alpha-val');
     if (heroAlphaSlider && heroAlphaVal) {
       heroAlphaSlider.addEventListener('input', function () { heroAlphaVal.textContent = heroAlphaSlider.value + '%'; });
+    }
+    const heroBlurModeSel = body.querySelector('#adm-hero-blur-mode');
+    const heroBlurWrap = body.querySelector('#adm-hero-blur-wrap');
+    const heroBlurSlider = body.querySelector('#adm-hero-blur');
+    const heroBlurVal = body.querySelector('#adm-hero-blur-val');
+    if (heroBlurModeSel && heroBlurWrap) {
+      heroBlurModeSel.addEventListener('change', function () {
+        heroBlurWrap.classList.toggle('hidden', heroBlurModeSel.value !== 'blur');
+      });
+    }
+    if (heroBlurSlider && heroBlurVal) {
+      heroBlurSlider.addEventListener('input', function () { heroBlurVal.textContent = heroBlurSlider.value + 'px'; });
     }
     const bgAlphaSlider = body.querySelector('#adm-bg-alpha');
     const bgAlphaVal = body.querySelector('#adm-bg-alpha-val');
@@ -486,7 +515,9 @@
         heroBgColor1: fd.get('heroBgColor1') || '#0a3622',
         heroBgColor2: fd.get('heroBgColor2') || '#166534',
         heroBgAngle: Number(fd.get('heroBgAngle') || 115),
-        heroBgOpacity: Number(fd.get('heroBgOpacity') == null ? 78 : fd.get('heroBgOpacity'))
+        heroBgOpacity: Number(fd.get('heroBgOpacity') == null ? 78 : fd.get('heroBgOpacity')),
+        heroBgBlurMode: fd.get('heroBgBlurMode') || 'clear',
+        heroBgBlur: fd.get('heroBgBlurMode') === 'blur' ? Math.max(1, Number(fd.get('heroBgBlur') || 4)) : 0
       };
       await db.saveState(st, { immediateCloud: true });
       app.syncChrome();

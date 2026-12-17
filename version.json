@@ -1,7 +1,7 @@
 {
   "appName": "MTs Tanwirul Qulub Portal",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "buildDate": "2026-12-17",
-  "notes": "Favicon & title tab dinamis MTs. TANWIRUL QULUB, loading lebih ringan/cepat, tata letak Hero desktop & HP leluasa melihat background, toggle slideshow & multi-background, crop fokus postingan, dan ekspor PPDB lengkap .ZIP",
+  "notes": "Layout Hero HP dengan slideshow di bawah gambar background, kontrol tampil slideshow khusus HP, gambar-only slideshow (detail saat diklik), urutan tombol Profil Madrasah kiri & Daftar Sekarang kanan, badge akreditasi bersih, dan stroke kontras pada teks Hero",
   "minAndroidVersion": 24
 }

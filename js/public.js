@@ -75,8 +75,11 @@
     });
 
     const latestPosts = sortedPosts.slice(0, 3);
-    const showSlideshow = sc.showHeroSlideshow !== false;
-    const slideshowItems = showSlideshow ? state.gallery.slice(0, 5) : [];
+    const showDesktopSlide = sc.showHeroSlideshow !== false;
+    const showMobileSlide = sc.showHeroSlideshowMobile !== false;
+    const isMobileNow = global.innerWidth <= 960;
+    const hasSlideshowMarkup = showDesktopSlide || showMobileSlide;
+    const slideshowItems = hasSlideshowMarkup ? state.gallery.slice(0, 5) : [];
     if (heroSlideIndex >= slideshowItems.length) heroSlideIndex = 0;
     const latestGallery = state.gallery.slice(0, 5);
     const upcomingCal = state.calendar.slice().sort(function (a, b) {
@@ -109,59 +112,63 @@
     const addressSize = Math.max(11, Math.min(24, Number(sc.addressSize) || 14));
     const taglineTrim = String(sc.tagline || '').trim();
     const showAddress = sc.showAddressOnHome !== false && String(sc.address || '').trim() !== '';
+    const isHeroBlur = th.heroBgBlurMode === 'blur' && Number(th.heroBgBlur) > 0;
+    const blurPx = isHeroBlur ? Math.min(20, Math.max(1, Number(th.heroBgBlur))) : 0;
+    const bgLayerEffect = isHeroBlur
+      ? `filter:blur(${blurPx}px);transform:scale(1.06);`
+      : 'filter:none;transform:none;';
 
     el.innerHTML = `
-      <div class="hero">
+      <div class="hero ${heroAlpha === 0 ? 'hero-no-overlay' : ''}">
         <div class="hero-bg-layers">
           ${bgLayerUrls.map(function (bgUrl, idx) {
-            return `<div class="hero-bg-layer ${idx === heroBgSlideIndex ? 'active' : ''}" style="background-image:url('${io.escHtml(bgUrl)}');"></div>`;
+            return `<div class="hero-bg-layer ${idx === heroBgSlideIndex ? 'active' : ''}" style="background-image:url('${io.escHtml(bgUrl)}');${bgLayerEffect}"></div>`;
           }).join('')}
         </div>
         <div class="hero-bg-overlay" style="background-image:${overlayGrad};"></div>
-        <div class="container hero-grid ${showSlideshow ? '' : 'hero-grid-single'}">
+        <div class="container hero-grid ${showDesktopSlide ? '' : 'hero-grid-single'}" id="hero-grid-box">
           <div class="hero-content">
             <div class="hero-top-info">
-              <div class="hero-badge">🕌 ${io.escHtml(sc.accreditation)} • Portal Resmi Madrasah</div>
+              ${String(sc.accreditation || '').trim() ? `<div class="hero-badge">${io.escHtml(sc.accreditation)}</div>` : ''}
               <h1 class="hero-school-name" style="font-size:clamp(${Math.max(20, Math.round(nameSize * 0.68))}px, 3.3vw, ${nameSize}px);margin-bottom:2px;">${io.escHtml(sc.name)}</h1>
               <div class="hero-title-line"></div>
               ${taglineTrim ? `<p class="hero-tagline" style="font-size:${taglineSize}px;${showAddress ? '' : 'margin-bottom:6px;'}">${io.escHtml(taglineTrim)}</p>` : ''}
               ${showAddress ? `<div class="hero-address" style="font-size:${addressSize}px;${taglineTrim ? '' : 'margin-top:2px;'}">📍 ${io.escHtml(sc.address)} - POS: ${io.escHtml(sc.postalCode)}</div>` : ''}
             </div>
             <div class="hero-actions">
+              <button class="btn btn-outline" style="background:rgba(10,36,22,0.62);color:#fff;border-color:rgba(255,255,255,0.52);" data-nav="profile">🏫 Profil Madrasah</button>
               <button class="btn btn-accent" data-nav="ppdb">📝 Daftar Sekarang</button>
-              <button class="btn btn-outline" style="background:rgba(10,36,22,0.58);color:#fff;border-color:rgba(255,255,255,0.48);" data-nav="profile">🏫 Profil Madrasah</button>
             </div>
           </div>
-          ${showSlideshow ? `
-            <div class="hero-media">
-              <div class="hero-slideshow" id="hero-slideshow">
-                ${slideshowItems.length ? slideshowItems.map(function (item, idx) {
-                  return `
-                    <div class="hero-slide ${idx === heroSlideIndex ? 'active' : ''}" data-slide-idx="${idx}" data-open-gallery="${io.escHtml(item.id)}">
-                      <img src="${io.escHtml(item.image)}" alt="${io.escHtml(item.title)}" />
-                      <div class="hero-slide-caption">
-                        <strong>${io.escHtml(item.title)}</strong>
-                        <span>${io.escHtml(item.category)} • ${io.formatDate(item.date)}</span>
-                      </div>
-                    </div>
-                  `;
-                }).join('') : '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#cbd5e1;">Belum ada foto kegiatan</div>'}
-                ${slideshowItems.length > 1 ? `
-                  <button type="button" class="slide-arrow prev" id="hero-slide-prev" aria-label="Foto sebelumnya">&#8249;</button>
-                  <button type="button" class="slide-arrow next" id="hero-slide-next" aria-label="Foto berikutnya">&#8250;</button>
-                ` : ''}
-              </div>
-              ${slideshowItems.length > 1 ? `
-                <div class="slide-dots" id="hero-slide-dots">
-                  ${slideshowItems.map(function (_, idx) {
-                    return `<button type="button" class="slide-dot ${idx === heroSlideIndex ? 'active' : ''}" data-dot-idx="${idx}" aria-label="Slide ${idx + 1}"></button>`;
-                  }).join('')}
+          <div id="hero-desktop-slide-slot"></div>
+        </div>
+      </div>
+      <div class="container hero-mobile-slideshow-wrap ${showMobileSlide ? '' : 'hidden'}" id="hero-mobile-slide-slot"></div>
+
+      ${hasSlideshowMarkup ? `
+        <div class="hero-media hidden" id="hero-media-node">
+          <div class="hero-slideshow" id="hero-slideshow">
+            ${slideshowItems.length ? slideshowItems.map(function (item, idx) {
+              return `
+                <div class="hero-slide ${idx === heroSlideIndex ? 'active' : ''}" data-slide-idx="${idx}" data-open-gallery="${io.escHtml(item.id)}" title="Klik untuk melihat detail foto">
+                  <img src="${io.escHtml(item.image)}" alt="${io.escHtml(item.title)}" />
                 </div>
-              ` : ''}
+              `;
+            }).join('') : '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#cbd5e1;">Belum ada foto kegiatan</div>'}
+            ${slideshowItems.length > 1 ? `
+              <button type="button" class="slide-arrow prev" id="hero-slide-prev" aria-label="Foto sebelumnya">&#8249;</button>
+              <button type="button" class="slide-arrow next" id="hero-slide-next" aria-label="Foto berikutnya">&#8250;</button>
+            ` : ''}
+          </div>
+          ${slideshowItems.length > 1 ? `
+            <div class="slide-dots" id="hero-slide-dots">
+              ${slideshowItems.map(function (_, idx) {
+                return `<button type="button" class="slide-dot ${idx === heroSlideIndex ? 'active' : ''}" data-dot-idx="${idx}" aria-label="Slide ${idx + 1}"></button>`;
+              }).join('')}
             </div>
           ` : ''}
         </div>
-      </div>
+      ` : ''}
 
       <section class="section">
         <div class="container">
@@ -246,6 +253,38 @@
         </div>
       </section>
     `;
+
+    const mediaNode = el.querySelector('#hero-media-node');
+    const deskSlot = el.querySelector('#hero-desktop-slide-slot');
+    const mobSlot = el.querySelector('#hero-mobile-slide-slot');
+    function syncSlideshowPlacement() {
+      if (!mediaNode || !deskSlot || !mobSlot) return;
+      const isMob = global.innerWidth <= 960;
+      const visible = isMob ? showMobileSlide : showDesktopSlide;
+      mediaNode.classList.toggle('hidden', !visible);
+      mobSlot.classList.toggle('hidden', !isMob || !showMobileSlide);
+      const targetSlot = isMob ? mobSlot : deskSlot;
+      if (mediaNode.parentNode !== targetSlot) {
+        targetSlot.appendChild(mediaNode);
+      }
+    }
+    syncSlideshowPlacement();
+    if (!global.__mtstqSlideResizeBound && global.matchMedia) {
+      global.__mtstqSlideResizeBound = true;
+      global.matchMedia('(max-width: 960px)').addEventListener('change', function () {
+        const curMedia = document.getElementById('hero-media-node');
+        const curDesk = document.getElementById('hero-desktop-slide-slot');
+        const curMob = document.getElementById('hero-mobile-slide-slot');
+        const st = db.getState();
+        if (!curMedia || !curDesk || !curMob || !st) return;
+        const scCur = st.school || {};
+        const isMob = global.innerWidth <= 960;
+        const vis = isMob ? (scCur.showHeroSlideshowMobile !== false) : (scCur.showHeroSlideshow !== false);
+        curMedia.classList.toggle('hidden', !vis);
+        curMob.classList.toggle('hidden', !isMob || scCur.showHeroSlideshowMobile === false);
+        (isMob ? curMob : curDesk).appendChild(curMedia);
+      });
+    }
 
     el.querySelectorAll('[data-read-post]').forEach(function (btn) {
       btn.addEventListener('click', function () {
@@ -462,6 +501,38 @@
         }
       });
     }
+    const mediaNode = el.querySelector('#hero-media-node');
+    const deskSlot = el.querySelector('#hero-desktop-slide-slot');
+    const mobSlot = el.querySelector('#hero-mobile-slide-slot');
+    function syncSlideshowPlacement() {
+      if (!mediaNode || !deskSlot || !mobSlot) return;
+      const isMob = global.innerWidth <= 960;
+      const visible = isMob ? showMobileSlide : showDesktopSlide;
+      mediaNode.classList.toggle('hidden', !visible);
+      mobSlot.classList.toggle('hidden', !isMob || !showMobileSlide);
+      const targetSlot = isMob ? mobSlot : deskSlot;
+      if (mediaNode.parentNode !== targetSlot) {
+        targetSlot.appendChild(mediaNode);
+      }
+    }
+    syncSlideshowPlacement();
+    if (!global.__mtstqSlideResizeBound && global.matchMedia) {
+      global.__mtstqSlideResizeBound = true;
+      global.matchMedia('(max-width: 960px)').addEventListener('change', function () {
+        const curMedia = document.getElementById('hero-media-node');
+        const curDesk = document.getElementById('hero-desktop-slide-slot');
+        const curMob = document.getElementById('hero-mobile-slide-slot');
+        const st = db.getState();
+        if (!curMedia || !curDesk || !curMob || !st) return;
+        const scCur = st.school || {};
+        const isMob = global.innerWidth <= 960;
+        const vis = isMob ? (scCur.showHeroSlideshowMobile !== false) : (scCur.showHeroSlideshow !== false);
+        curMedia.classList.toggle('hidden', !vis);
+        curMob.classList.toggle('hidden', !isMob || scCur.showHeroSlideshowMobile === false);
+        (isMob ? curMob : curDesk).appendChild(curMedia);
+      });
+    }
+
     el.querySelectorAll('[data-read-post]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         openPostModal(btn.getAttribute('data-read-post'));

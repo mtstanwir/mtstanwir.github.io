@@ -159,7 +159,9 @@
     heroBgColor1: '#0a3622',
     heroBgColor2: '#166534',
     heroBgAngle: 115,
-    heroBgOpacity: 78
+    heroBgOpacity: 78,
+    heroBgBlurMode: 'clear',
+    heroBgBlur: 0
   };
 
   const DEFAULT_VISIBILITY = {
@@ -218,7 +220,7 @@
     return {
       meta: {
         schemaVersion: 6,
-        appVersion: '1.6.0',
+        appVersion: '1.6.1',
         lastUpdated: '2026-01-01T00:00:00.000Z',
         isSeed: true,
         cloudSync: Object.assign({}, DEFAULT_CLOUD_SYNC)
@@ -230,6 +232,7 @@
         tagline: 'Mencetak Generasi Qur’ani, Berakhlakul Karimah, Cerdas, dan Terampil',
         showAddressOnHome: true,
         showHeroSlideshow: true,
+        showHeroSlideshowMobile: true,
         heroBgDisplayMode: 'single',
         heroBgSlides: [],
         nameSize: 38,
@@ -893,6 +896,7 @@
     st.school.heroBgSlides = toArray(st.school.heroBgSlides, []);
     if (typeof st.school.showAddressOnHome === 'undefined') st.school.showAddressOnHome = true;
     if (typeof st.school.showHeroSlideshow === 'undefined') st.school.showHeroSlideshow = true;
+    if (typeof st.school.showHeroSlideshowMobile === 'undefined') st.school.showHeroSlideshowMobile = true;
     if (!st.school.heroBgDisplayMode) {
       st.school.heroBgDisplayMode = st.school.heroBg === '' ? 'color' : 'single';
     }
@@ -1009,7 +1013,7 @@
       await saveState(loaded, { skipCloud: true, preserveLastUpdated: true });
     } else {
       loaded = sanitizeState(loaded);
-      loaded.meta.appVersion = '1.6.0';
+      loaded.meta.appVersion = '1.6.1';
     }
 
     currentState = loaded;
