@@ -220,7 +220,7 @@
     return {
       meta: {
         schemaVersion: 6,
-        appVersion: '1.6.1',
+        appVersion: '1.6.2',
         lastUpdated: '2026-01-01T00:00:00.000Z',
         isSeed: true,
         cloudSync: Object.assign({}, DEFAULT_CLOUD_SYNC)
@@ -1013,7 +1013,7 @@
       await saveState(loaded, { skipCloud: true, preserveLastUpdated: true });
     } else {
       loaded = sanitizeState(loaded);
-      loaded.meta.appVersion = '1.6.1';
+      loaded.meta.appVersion = '1.6.2';
     }
 
     currentState = loaded;

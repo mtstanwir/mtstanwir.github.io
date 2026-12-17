@@ -402,12 +402,18 @@ button, input, select, textarea { font-family: inherit; }
 
 .hero-grid {
   display: grid;
-  grid-template-columns: 1.25fr 0.88fr;
+  grid-template-columns: 1.08fr 0.96fr;
   gap: 26px;
   align-items: stretch;
   min-height: 356px;
   position: relative;
   z-index: 2;
+}
+#hero-desktop-slide-slot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding-top: 16px;
 }
 .hero-grid.hero-grid-single {
   grid-template-columns: 1fr;
@@ -469,22 +475,20 @@ button, input, select, textarea { font-family: inherit; }
   position: relative;
   display: flex;
   flex-direction: column;
-  justify-content: flex-end;
-  align-self: end;
+  justify-content: center;
   width: 100%;
-  max-width: 395px;
+  max-width: 465px;
   margin-left: auto;
-  margin-top: 46px;
 }
 
-/* Hero Activity Slideshow (Compact, Minimalist & Frameless) */
+/* Hero Activity Slideshow (Minimalist & Frameless) */
 .hero-slideshow {
   position: relative;
-  border-radius: 14px;
+  border-radius: 15px;
   overflow: hidden;
   background: #081e14;
-  height: 215px;
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.34);
+  height: 265px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.34);
 }
 
 .hero-slide {
@@ -1155,9 +1159,9 @@ tr:hover td { background: #f9fcfa; }
   .hero-grid { grid-template-columns: 1fr; min-height: 258px; gap: 0; }
   .hero-content { min-height: 258px; padding: 0; }
   .hero-actions { padding-top: 26px; }
-  .hero-mobile-slideshow-wrap { display: block; padding: 14px 12px 2px; }
-  .hero-mobile-slideshow-wrap .hero-media { max-width: 340px; width: 100%; margin: 0 auto; align-self: center; }
-  .hero-mobile-slideshow-wrap .hero-slideshow { height: 175px; }
+  .container.hero-mobile-slideshow-wrap { display: block; margin-top: 22px; padding: 0 12px 6px; }
+  .hero-mobile-slideshow-wrap .hero-media { max-width: 375px; width: 100%; margin: 0 auto; align-self: center; }
+  .hero-mobile-slideshow-wrap .hero-slideshow { height: 205px; }
   .ppdb-layout { grid-template-columns: 1fr; }
   .grid-4 { grid-template-columns: repeat(2, 1fr); }
   .grid-3 { grid-template-columns: repeat(2, 1fr); }

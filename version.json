@@ -1,7 +1,7 @@
 {
   "appName": "MTs Tanwirul Qulub Portal",
-  "version": "1.6.1",
+  "version": "1.6.2",
   "buildDate": "2026-12-17",
-  "notes": "Layout Hero HP dengan slideshow di bawah gambar background, kontrol tampil slideshow khusus HP, gambar-only slideshow (detail saat diklik), urutan tombol Profil Madrasah kiri & Daftar Sekarang kanan, badge akreditasi bersih, dan stroke kontras pada teks Hero",
+  "notes": "Memperbesar slideshow desktop & menengahkan posisinya secara vertikal, serta memperlebar jarak slideshow dengan background Hero di mode mobile",
   "minAndroidVersion": 24
 }
