@@ -88,20 +88,37 @@
       const g = global.gsap;
       if (global.ScrollTrigger) g.registerPlugin(global.ScrollTrigger);
 
-      const heroTxt = activeSec.querySelector('.hero-content');
-      const heroMed = activeSec.querySelector('.hero-media');
-      const heroLine = activeSec.querySelector('.hero-title-line');
-      if (heroTxt) g.fromTo(heroTxt, { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.55, ease: 'power2.out' });
-      if (heroMed) g.fromTo(heroMed, { opacity: 0, scale: 0.96 }, { opacity: 1, scale: 1, duration: 0.6, delay: 0.08, ease: 'power2.out' });
-      if (heroLine) g.fromTo(heroLine, { scaleX: 0, transformOrigin: 'left center' }, { scaleX: 1, duration: 0.65, delay: 0.12, ease: 'power2.out' });
+      if (viewId === 'home') {
+        const tl = g.timeline({ defaults: { ease: 'power3.out' } });
+        const heroBadge = activeSec.querySelector('.hero-badge');
+        const heroTitle = activeSec.querySelector('.hero-school-name');
+        const heroLine = activeSec.querySelector('.hero-title-line');
+        const heroTagline = activeSec.querySelector('.hero-tagline');
+        const heroAddr = activeSec.querySelector('.hero-address');
+        const heroActs = activeSec.querySelector('.hero-actions');
+        const heroMed = activeSec.querySelector('.hero-media');
+
+        if (heroBadge) tl.fromTo(heroBadge, { opacity: 0, y: -10 }, { opacity: 1, y: 0, duration: 0.36 });
+        if (heroTitle) tl.fromTo(heroTitle, { opacity: 0, y: 20, scale: 0.97 }, { opacity: 1, y: 0, scale: 1, duration: 0.5 }, '-=0.18');
+        if (heroLine) tl.fromTo(heroLine, { scaleX: 0, transformOrigin: 'left center' }, { scaleX: 1, duration: 0.55 }, '-=0.28');
+        if (heroTagline) tl.fromTo(heroTagline, { opacity: 0, x: -14, y: 8 }, { opacity: 1, x: 0, y: 0, duration: 0.44 }, '-=0.3');
+        if (heroAddr) tl.fromTo(heroAddr, { opacity: 0, x: -10, y: 8 }, { opacity: 1, x: 0, y: 0, duration: 0.4 }, '-=0.28');
+        if (heroActs) tl.fromTo(heroActs, { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.4 }, '-=0.24');
+        if (heroMed) tl.fromTo(heroMed, { opacity: 0, y: 16, scale: 0.96 }, { opacity: 1, y: 0, scale: 1, duration: 0.5 }, '-=0.35');
+      } else {
+        const heroTxt = activeSec.querySelector('.hero-content');
+        const heroMed = activeSec.querySelector('.hero-media');
+        if (heroTxt) g.fromTo(heroTxt, { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.45, ease: 'power2.out' });
+        if (heroMed) g.fromTo(heroMed, { opacity: 0, scale: 0.96 }, { opacity: 1, scale: 1, duration: 0.45, ease: 'power2.out' });
+      }
 
       activeSec.querySelectorAll('.section-line, .motion-divider').forEach(function (ln) {
-        g.fromTo(ln, { scaleX: 0, transformOrigin: 'left center' }, { scaleX: 1, duration: 0.6, ease: 'power2.out' });
+        g.fromTo(ln, { scaleX: 0, transformOrigin: 'left center' }, { scaleX: 1, duration: 0.55, ease: 'power2.out' });
       });
 
       const cards = activeSec.querySelectorAll('.section .card, .section .post-card-minimal');
       if (cards.length) {
-        g.fromTo(cards, { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.42, stagger: 0.05, ease: 'power2.out', clearProps: 'transform' });
+        g.fromTo(cards, { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.38, stagger: 0.04, ease: 'power2.out', clearProps: 'transform' });
       }
     } catch (e) { /* safe fallback */ }
   }
@@ -347,8 +364,15 @@
 
     applyTheme(state.theme);
 
-    const sc = state.school;
-    document.title = sc.name + ' — Portal Madrasah & PPDB Online';
+    const sc = state.school || {};
+    document.title = (sc.name && String(sc.name).trim()) ? String(sc.name).trim() : 'MTs. TANWIRUL QULUB';
+    const favEl = document.getElementById('app-favicon');
+    if (favEl && sc.logo) {
+      if (sc.logo.startsWith('data:image/svg+xml')) favEl.type = 'image/svg+xml';
+      else if (sc.logo.startsWith('data:image/png')) favEl.type = 'image/png';
+      else if (sc.logo.startsWith('data:image/jpeg') || sc.logo.startsWith('data:image/jpg')) favEl.type = 'image/jpeg';
+      favEl.href = sc.logo;
+    }
     const hdrLogo = document.getElementById('hdr-logo');
     const ftrLogo = document.getElementById('ftr-logo');
     if (hdrLogo) hdrLogo.src = sc.logo;
@@ -611,7 +635,6 @@
     }
 
     global.MTsDB.onRealtimeUpdate(handleRealtimeUpdate);
-    global.MTsDB.startRealtimeSync();
 
     bindGlobalEvents();
     updateNetworkBadge();
@@ -622,6 +645,11 @@
     } else {
       navigate('home');
     }
+
+    // Start cloud sync immediately after first UI paint so page renders instantaneously
+    setTimeout(function () {
+      global.MTsDB.startRealtimeSync();
+    }, 50);
   }
 
   global.MTsApp = {

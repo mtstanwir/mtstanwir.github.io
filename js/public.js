@@ -11,6 +11,8 @@
   let uploadedDocsDraft = {};
   let heroSlideTimer = null;
   let heroSlideIndex = 0;
+  let heroBgSlideTimer = null;
+  let heroBgSlideIndex = 0;
 
   function getHelpers() {
     return {
@@ -30,10 +32,15 @@
   function renderMinimalPostCard(p, io) {
     const isVideo = p.mediaType === 'video';
     const thumb = p.image || 'assets/images/kegiatan-1.jpg';
+    const focus = p.imageFocus || {};
+    const fx = Math.max(0, Math.min(100, Number(focus.x == null ? 50 : focus.x)));
+    const fy = Math.max(0, Math.min(100, Number(focus.y == null ? 50 : focus.y)));
+    const fz = Math.max(100, Math.min(200, Number(focus.zoom == null ? 100 : focus.zoom)));
+    const imgStyle = `object-position:${fx}% ${fy}%;transform:scale(${(fz / 100).toFixed(2)});transform-origin:${fx}% ${fy}%;`;
     return `
       <article class="card post-card-minimal" data-read-post="${io.escHtml(p.id)}">
         <div class="post-media-wrap">
-          <img src="${io.escHtml(thumb)}" alt="${io.escHtml(p.title)}" loading="lazy" />
+          <img src="${io.escHtml(thumb)}" alt="${io.escHtml(p.title)}" loading="lazy" style="${imgStyle}" />
           ${isVideo ? '<span class="video-pill">▶ Video</span>' : ''}
         </div>
         <div class="post-body" style="padding:12px 14px;">
@@ -53,6 +60,10 @@
       clearInterval(heroSlideTimer);
       heroSlideTimer = null;
     }
+    if (heroBgSlideTimer) {
+      clearInterval(heroBgSlideTimer);
+      heroBgSlideTimer = null;
+    }
 
     const sc = state.school;
     const ppdb = state.ppdbConfig;
@@ -64,7 +75,8 @@
     });
 
     const latestPosts = sortedPosts.slice(0, 3);
-    const slideshowItems = state.gallery.slice(0, 5);
+    const showSlideshow = sc.showHeroSlideshow !== false;
+    const slideshowItems = showSlideshow ? state.gallery.slice(0, 5) : [];
     if (heroSlideIndex >= slideshowItems.length) heroSlideIndex = 0;
     const latestGallery = state.gallery.slice(0, 5);
     const upcomingCal = state.calendar.slice().sort(function (a, b) {
@@ -79,10 +91,18 @@
       ? `linear-gradient(0deg, ${hc1}, ${hc1})`
       : `linear-gradient(${angle}deg, ${hc1} 0%, ${hc2} 100%)`;
 
-    const heroBgUrl = sc.heroBg != null ? sc.heroBg : 'assets/images/hero-bg.jpg';
-    const heroBgStyle = heroBgUrl
-      ? `background-image: ${overlayGrad}, url('${io.escHtml(heroBgUrl)}');`
-      : `background-image: ${overlayGrad};`;
+    const bgMode = sc.heroBgDisplayMode || (sc.heroBg === '' ? 'color' : 'single');
+    const singleHeroBg = sc.heroBg != null ? sc.heroBg : 'assets/images/hero-bg.jpg';
+    let bgLayerUrls = [];
+    if (bgMode === 'slideshow') {
+      const slideList = (Array.isArray(sc.heroBgSlides) ? sc.heroBgSlides : []).map(function (s) {
+        return typeof s === 'string' ? s : (s && s.image);
+      }).filter(Boolean);
+      bgLayerUrls = slideList.length ? slideList : (singleHeroBg ? [singleHeroBg] : []);
+    } else if (bgMode === 'single' && singleHeroBg) {
+      bgLayerUrls = [singleHeroBg];
+    }
+    if (heroBgSlideIndex >= bgLayerUrls.length) heroBgSlideIndex = 0;
 
     const nameSize = Math.max(20, Math.min(64, Number(sc.nameSize) || 38));
     const taglineSize = Math.max(12, Math.min(28, Number(sc.taglineSize) || 16));
@@ -91,45 +111,55 @@
     const showAddress = sc.showAddressOnHome !== false && String(sc.address || '').trim() !== '';
 
     el.innerHTML = `
-      <div class="hero" style="${heroBgStyle}">
-        <div class="container hero-grid">
+      <div class="hero">
+        <div class="hero-bg-layers">
+          ${bgLayerUrls.map(function (bgUrl, idx) {
+            return `<div class="hero-bg-layer ${idx === heroBgSlideIndex ? 'active' : ''}" style="background-image:url('${io.escHtml(bgUrl)}');"></div>`;
+          }).join('')}
+        </div>
+        <div class="hero-bg-overlay" style="background-image:${overlayGrad};"></div>
+        <div class="container hero-grid ${showSlideshow ? '' : 'hero-grid-single'}">
           <div class="hero-content">
-            <div class="hero-badge">🕌 ${io.escHtml(sc.accreditation)} • Portal Resmi Madrasah</div>
-            <h1 style="font-size:clamp(${Math.max(20, Math.round(nameSize * 0.68))}px, 3.3vw, ${nameSize}px);margin-bottom:2px;">${io.escHtml(sc.name)}</h1>
-            <div class="hero-title-line"></div>
-            ${taglineTrim ? `<p class="hero-tagline" style="font-size:${taglineSize}px;${showAddress ? '' : 'margin-bottom:16px;'}">${io.escHtml(taglineTrim)}</p>` : ''}
-            ${showAddress ? `<div class="hero-address" style="font-size:${addressSize}px;${taglineTrim ? '' : 'margin-top:2px;'}">📍 ${io.escHtml(sc.address)} - POS: ${io.escHtml(sc.postalCode)}</div>` : ''}
-            <div class="hero-actions" style="${!taglineTrim && !showAddress ? 'margin-top:12px;' : ''}">
+            <div class="hero-top-info">
+              <div class="hero-badge">🕌 ${io.escHtml(sc.accreditation)} • Portal Resmi Madrasah</div>
+              <h1 class="hero-school-name" style="font-size:clamp(${Math.max(20, Math.round(nameSize * 0.68))}px, 3.3vw, ${nameSize}px);margin-bottom:2px;">${io.escHtml(sc.name)}</h1>
+              <div class="hero-title-line"></div>
+              ${taglineTrim ? `<p class="hero-tagline" style="font-size:${taglineSize}px;${showAddress ? '' : 'margin-bottom:6px;'}">${io.escHtml(taglineTrim)}</p>` : ''}
+              ${showAddress ? `<div class="hero-address" style="font-size:${addressSize}px;${taglineTrim ? '' : 'margin-top:2px;'}">📍 ${io.escHtml(sc.address)} - POS: ${io.escHtml(sc.postalCode)}</div>` : ''}
+            </div>
+            <div class="hero-actions">
               <button class="btn btn-accent" data-nav="ppdb">📝 Daftar Sekarang</button>
-              <button class="btn btn-outline" style="background:rgba(10,36,22,0.55);color:#fff;border-color:rgba(255,255,255,0.48);" data-nav="profile">🏫 Profil Madrasah</button>
+              <button class="btn btn-outline" style="background:rgba(10,36,22,0.58);color:#fff;border-color:rgba(255,255,255,0.48);" data-nav="profile">🏫 Profil Madrasah</button>
             </div>
           </div>
-          <div class="hero-media">
-            <div class="hero-slideshow" id="hero-slideshow">
-              ${slideshowItems.length ? slideshowItems.map(function (item, idx) {
-                return `
-                  <div class="hero-slide ${idx === heroSlideIndex ? 'active' : ''}" data-slide-idx="${idx}" data-open-gallery="${io.escHtml(item.id)}">
-                    <img src="${io.escHtml(item.image)}" alt="${io.escHtml(item.title)}" />
-                    <div class="hero-slide-caption">
-                      <strong>${io.escHtml(item.title)}</strong>
-                      <span>${io.escHtml(item.category)} • ${io.formatDate(item.date)}</span>
+          ${showSlideshow ? `
+            <div class="hero-media">
+              <div class="hero-slideshow" id="hero-slideshow">
+                ${slideshowItems.length ? slideshowItems.map(function (item, idx) {
+                  return `
+                    <div class="hero-slide ${idx === heroSlideIndex ? 'active' : ''}" data-slide-idx="${idx}" data-open-gallery="${io.escHtml(item.id)}">
+                      <img src="${io.escHtml(item.image)}" alt="${io.escHtml(item.title)}" />
+                      <div class="hero-slide-caption">
+                        <strong>${io.escHtml(item.title)}</strong>
+                        <span>${io.escHtml(item.category)} • ${io.formatDate(item.date)}</span>
+                      </div>
                     </div>
-                  </div>
-                `;
-              }).join('') : '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#cbd5e1;">Belum ada foto kegiatan</div>'}
+                  `;
+                }).join('') : '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#cbd5e1;">Belum ada foto kegiatan</div>'}
+                ${slideshowItems.length > 1 ? `
+                  <button type="button" class="slide-arrow prev" id="hero-slide-prev" aria-label="Foto sebelumnya">&#8249;</button>
+                  <button type="button" class="slide-arrow next" id="hero-slide-next" aria-label="Foto berikutnya">&#8250;</button>
+                ` : ''}
+              </div>
               ${slideshowItems.length > 1 ? `
-                <button type="button" class="slide-arrow prev" id="hero-slide-prev" aria-label="Foto sebelumnya">&#8249;</button>
-                <button type="button" class="slide-arrow next" id="hero-slide-next" aria-label="Foto berikutnya">&#8250;</button>
+                <div class="slide-dots" id="hero-slide-dots">
+                  ${slideshowItems.map(function (_, idx) {
+                    return `<button type="button" class="slide-dot ${idx === heroSlideIndex ? 'active' : ''}" data-dot-idx="${idx}" aria-label="Slide ${idx + 1}"></button>`;
+                  }).join('')}
+                </div>
               ` : ''}
             </div>
-            ${slideshowItems.length > 1 ? `
-              <div class="slide-dots" id="hero-slide-dots">
-                ${slideshowItems.map(function (_, idx) {
-                  return `<button type="button" class="slide-dot ${idx === heroSlideIndex ? 'active' : ''}" data-dot-idx="${idx}" aria-label="Slide ${idx + 1}"></button>`;
-                }).join('')}
-              </div>
-            ` : ''}
-          </div>
+          ` : ''}
         </div>
       </div>
 
@@ -251,6 +281,17 @@
         if (!document.getElementById('view-home').classList.contains('active')) return;
         updateSlideUI(heroSlideIndex + 1);
       }, 4200);
+    }
+
+    if (bgLayerUrls.length > 1) {
+      heroBgSlideTimer = setInterval(function () {
+        const homeEl = document.getElementById('view-home');
+        if (!homeEl || !homeEl.classList.contains('active')) return;
+        heroBgSlideIndex = (heroBgSlideIndex + 1) % bgLayerUrls.length;
+        el.querySelectorAll('.hero-bg-layer').forEach(function (layer, idx) {
+          layer.classList.toggle('active', idx === heroBgSlideIndex);
+        });
+      }, 5200);
     }
 
     const dashBtn = el.querySelector('#home-open-dash');
@@ -1032,6 +1073,7 @@
             <button class="btn btn-success btn-sm" id="ppdb-exp-excel">📥 Ekspor Excel (.xlsx)</button>
             <button class="btn btn-outline btn-sm" id="ppdb-exp-sheets">📊 Ekspor Google Sheets</button>
             <button class="btn btn-accent btn-sm" id="ppdb-exp-pdf">📄 Ekspor PDF</button>
+            <button class="btn btn-primary btn-sm" id="ppdb-exp-zip">🗜️ Ekspor Lengkap (.ZIP)</button>
           </div>
         </div>
         <div class="table-wrap">
@@ -1092,13 +1134,31 @@
       app.toast(res.copied ? 'File CSV diunduh & data disalin ke clipboard — langsung Ctrl+V di Google Sheets!' : 'File CSV siap impor Google Sheets berhasil diunduh.', 'success');
     });
 
-    container.querySelector('#ppdb-exp-pdf').addEventListener('click', function () {
+    container.querySelector('#ppdb-exp-pdf').addEventListener('click', async function () {
       const pdfHeaders = ['No. Daftar', 'Nama Lengkap', 'JK', 'Asal Sekolah', 'Jalur', 'Orang Tua', 'No. HP', 'Status'];
       const pdfRows = rows.map(function (a) {
         return [a.regNumber, a.student.fullName, a.student.gender, a.student.originSchool, a.track, a.parents.fatherName, a.student.phone, a.status];
       });
-      io.exportTablePDF('Data Pendaftar PPDB - ' + state.school.name, state.school.address + ' ' + state.school.postalCode, pdfHeaders, pdfRows, 'Rekap_PPDB_MTs_Tanwirul_Qulub', true);
+      await io.exportTablePDF('Data Pendaftar PPDB - ' + state.school.name, state.school.address + ' ' + state.school.postalCode, pdfHeaders, pdfRows, 'Rekap_PPDB_MTs_Tanwirul_Qulub', true);
       app.toast('Dokumen PDF pendaftar PPDB diproses.', 'success');
+    });
+
+    container.querySelector('#ppdb-exp-zip').addEventListener('click', async function () {
+      const btn = container.querySelector('#ppdb-exp-zip');
+      const { db } = getHelpers();
+      btn.disabled = true;
+      btn.textContent = '⏳ Mengemas ZIP...';
+      try {
+        const res = await io.exportPPDBZipBundle(state, db, function (msg) {
+          btn.textContent = '⏳ ' + msg.slice(0, 28);
+        });
+        app.toast('Ekspor lengkap berhasil! (' + res.totalApplicants + ' pendaftar, ' + res.totalFiles + ' file)', 'success');
+      } catch (err) {
+        app.toast('Gagal membuat file ZIP: ' + err.message, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '🗜️ Ekspor Lengkap (.ZIP)';
+      }
     });
   }
 

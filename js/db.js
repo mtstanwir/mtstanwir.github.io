@@ -218,7 +218,7 @@
     return {
       meta: {
         schemaVersion: 6,
-        appVersion: '1.5.3',
+        appVersion: '1.6.0',
         lastUpdated: '2026-01-01T00:00:00.000Z',
         isSeed: true,
         cloudSync: Object.assign({}, DEFAULT_CLOUD_SYNC)
@@ -226,9 +226,12 @@
       theme: Object.assign({}, DEFAULT_THEME),
       visibility: JSON.parse(JSON.stringify(DEFAULT_VISIBILITY)),
       school: {
-        name: 'MTs Tanwirul Qulub',
+        name: 'MTs. TANWIRUL QULUB',
         tagline: 'Mencetak Generasi Qur’ani, Berakhlakul Karimah, Cerdas, dan Terampil',
         showAddressOnHome: true,
+        showHeroSlideshow: true,
+        heroBgDisplayMode: 'single',
+        heroBgSlides: [],
         nameSize: 38,
         taglineSize: 16,
         addressSize: 14,
@@ -887,7 +890,12 @@
     st.school = st.school || {};
     st.school.missions = toArray(st.school.missions, []);
     st.school.facilities = toArray(st.school.facilities, []);
+    st.school.heroBgSlides = toArray(st.school.heroBgSlides, []);
     if (typeof st.school.showAddressOnHome === 'undefined') st.school.showAddressOnHome = true;
+    if (typeof st.school.showHeroSlideshow === 'undefined') st.school.showHeroSlideshow = true;
+    if (!st.school.heroBgDisplayMode) {
+      st.school.heroBgDisplayMode = st.school.heroBg === '' ? 'color' : 'single';
+    }
 
     st.ppdbConfig = st.ppdbConfig || {};
     st.ppdbConfig.academicYear = String(st.ppdbConfig.academicYear || '2026/2027');
@@ -1001,7 +1009,7 @@
       await saveState(loaded, { skipCloud: true, preserveLastUpdated: true });
     } else {
       loaded = sanitizeState(loaded);
-      loaded.meta.appVersion = '1.5.3';
+      loaded.meta.appVersion = '1.6.0';
     }
 
     currentState = loaded;
@@ -1401,6 +1409,41 @@
     }
 
     if (cfg.provider === 'firebase') {
+      const localIsSeed = Boolean(currentState && currentState.meta && currentState.meta.isSeed);
+      const localRev = String((currentState && currentState.meta && currentState.meta.lastUpdated) || '');
+
+      // Fast path on repeat opens & periodic polls: check tiny 28-byte lastUpdated + ppdbApplicants first
+      if (silent && !localIsSeed && localRev) {
+        try {
+          const [resRev, resAppsFast] = await Promise.all([
+            fetch(buildFirebaseNodeUrl(cfg, '/mtstq_state/meta/lastUpdated.json'), { cache: 'no-store' }),
+            fetch(buildFirebaseNodeUrl(cfg, '/ppdbApplicants.json'), { cache: 'no-store' })
+          ]);
+          const remoteRev = resRev.ok ? await resRev.json() : null;
+          if (typeof remoteRev === 'string' && remoteRev === localRev) {
+            const remoteAppsFast = resAppsFast.ok ? await resAppsFast.json() : null;
+            if (!remoteAppsFast) return currentState;
+            const atomicApps = normalizeApplicantsMapToArray(remoteAppsFast);
+            const localAppsSorted = normalizeApplicantsMapToArray(currentState && currentState.ppdbApplicants);
+            if (JSON.stringify(atomicApps) === JSON.stringify(localAppsSorted)) {
+              return currentState;
+            }
+            const clonedBase = sanitizeState(JSON.parse(JSON.stringify(currentState)));
+            clonedBase.ppdbApplicants = atomicApps;
+            const resFast = mergeIncomingState(clonedBase, {
+              applicantsActuallyChanged: true,
+              authoritativeApplicants: true
+            });
+            if (resFast.changed) {
+              currentState.meta.cloudSync.lastSyncAt = new Date().toISOString();
+              await saveState(currentState, { skipCloud: true, skipBroadcast: true, preserveLastUpdated: true, newApplicants: resFast.addedApplicants });
+              notifyListeners({ source: 'cloud', addedApplicants: resFast.addedApplicants });
+            }
+            return currentState;
+          }
+        } catch (e) { /* fall through to full fetch */ }
+      }
+
       const [resState, resApps] = await Promise.all([
         fetch(buildFirebaseNodeUrl(cfg, '/mtstq_state.json'), { cache: 'no-store' }),
         fetch(buildFirebaseNodeUrl(cfg, '/ppdbApplicants.json'), { cache: 'no-store' })
@@ -1421,7 +1464,6 @@
       const localUpdated = String((currentState && currentState.meta && currentState.meta.lastUpdated) || '');
       const remoteUpdated = String((remoteState && remoteState.meta && remoteState.meta.lastUpdated) || '');
       const remoteStateValid = Boolean(remoteState && remoteState.school && remoteState.users);
-      const localIsSeed = Boolean(currentState && currentState.meta && currentState.meta.isSeed);
       const remoteIsSeed = Boolean(remoteState && remoteState.meta && remoteState.meta.isSeed);
       const useRemoteState = remoteStateValid && !remoteIsSeed && (
         localIsSeed || !localUpdated || remoteUpdated > localUpdated
@@ -1500,10 +1542,10 @@
     // Immediate pull on start
     pullFromCloud(true).catch(function () { /* ignore */ });
 
-    // True SSE streams on Firebase Realtime Database (both state & atomic ppdbApplicants)
+    // Lightweight SSE streams on Firebase Realtime Database (tiny /lastUpdated.json + /ppdbApplicants.json)
     if (cfg.provider === 'firebase' && global.EventSource) {
       try {
-        firebaseSource = new global.EventSource(buildFirebaseNodeUrl(cfg, '/mtstq_state.json'));
+        firebaseSource = new global.EventSource(buildFirebaseNodeUrl(cfg, '/mtstq_state/meta/lastUpdated.json'));
         firebaseSource.addEventListener('put', scheduleRealtimePull);
         firebaseSource.addEventListener('patch', scheduleRealtimePull);
 

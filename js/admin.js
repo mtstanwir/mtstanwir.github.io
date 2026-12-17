@@ -139,7 +139,9 @@
     const visStu = Object.assign({}, db.DEFAULT_VISIBILITY.student, vis.student || {});
     const visTch = Object.assign({}, db.DEFAULT_VISIBILITY.teacher, vis.teacher || {});
     let draftLogo = sc.logo;
-    let draftHeroBg = sc.heroBg || 'assets/images/hero-bg.jpg';
+    let draftHeroBg = sc.heroBg != null ? sc.heroBg : 'assets/images/hero-bg.jpg';
+    let draftBgMode = sc.heroBgDisplayMode || (sc.heroBg === '' ? 'color' : 'single');
+    let draftBgSlides = Array.isArray(sc.heroBgSlides) ? sc.heroBgSlides.slice() : [];
 
     body.innerHTML = `
       <div class="form-stack">
@@ -149,21 +151,41 @@
             <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:12px;background:var(--surface-2);border-radius:10px;border:1px solid var(--border);">
               <img id="adm-logo-prev" src="${io.escHtml(sc.logo)}" alt="Logo" style="width:68px;height:68px;border-radius:12px;object-fit:cover;border:1px solid var(--border);" />
               <div style="flex:1;min-width:150px;">
-                <label style="font-weight:700;font-size:.86rem;display:block;margin-bottom:5px;">Upload / Ganti Logo Sekolah</label>
+                <label style="font-weight:700;font-size:.86rem;display:block;margin-bottom:5px;">Upload / Ganti Logo Sekolah (Sekaligus Favicon Tab)</label>
                 <input type="file" id="adm-logo-file" accept="image/*" />
               </div>
             </div>
 
             <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:12px;background:var(--surface-2);border-radius:10px;border:1px solid var(--border);">
-              <img id="adm-bg-prev" src="${io.escHtml(draftHeroBg)}" alt="Background" style="width:104px;height:68px;border-radius:10px;object-fit:cover;border:1px solid var(--border);background:#0f5132;" />
+              <img id="adm-bg-prev" src="${io.escHtml(draftHeroBg || sc.logo)}" alt="Background" style="width:104px;height:68px;border-radius:10px;object-fit:cover;border:1px solid var(--border);background:#0f5132;" />
               <div style="flex:1;min-width:150px;">
-                <label style="font-weight:700;font-size:.86rem;display:block;margin-bottom:5px;">Atur Background Beranda (Hero)</label>
+                <label style="font-weight:700;font-size:.86rem;display:block;margin-bottom:5px;">Gambar Utama Background Beranda (Hero)</label>
                 <input type="file" id="adm-bg-file" accept="image/*" />
                 <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;">
                   <button type="button" class="btn btn-ghost btn-sm" id="adm-bg-reset">Reset Default</button>
                   <button type="button" class="btn btn-danger btn-sm" id="adm-bg-clear">Tanpa Foto</button>
                 </div>
               </div>
+            </div>
+          </div>
+          <div class="form-grid" style="padding:12px;background:var(--surface-2);border-radius:10px;border:1px solid var(--border);">
+            <div class="form-group"><label>Tampilkan Slideshow Gambar Kegiatan di Beranda?</label>
+              <select name="showHeroSlideshow">
+                <option value="1" ${sc.showHeroSlideshow !== false ? 'selected' : ''}>Ya, Tampilkan Slideshow Kegiatan</option>
+                <option value="0" ${sc.showHeroSlideshow === false ? 'selected' : ''}>Tidak, Sembunyikan Slideshow</option>
+              </select>
+            </div>
+            <div class="form-group"><label>Mode Background Beranda (Hero)</label>
+              <select name="heroBgDisplayMode" id="adm-bg-display-mode">
+                <option value="single" ${draftBgMode === 'single' ? 'selected' : ''}>1 Gambar Statis (Foto Sekolah)</option>
+                <option value="slideshow" ${draftBgMode === 'slideshow' ? 'selected' : ''}>Slideshow (Gambar Background Berubah-ubah)</option>
+                <option value="color" ${draftBgMode === 'color' ? 'selected' : ''}>Hanya Warna / Gradasi Saja (Tanpa Gambar)</option>
+              </select>
+            </div>
+            <div id="adm-bg-slides-box" class="form-group full ${draftBgMode === 'slideshow' ? '' : 'hidden'}">
+              <label>Daftar Gambar Background Slideshow (Berubah Otomatis Tiap 5 Detik)</label>
+              <input type="file" id="adm-bg-slides-add" accept="image/*" multiple />
+              <div id="adm-bg-slides-list" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;"></div>
             </div>
           </div>
           <div class="form-grid">
@@ -298,10 +320,55 @@
       </div>
     `;
 
+    function renderBgSlidesList() {
+      const box = body.querySelector('#adm-bg-slides-list');
+      if (!box) return;
+      if (!draftBgSlides.length) {
+        box.innerHTML = '<span class="text-xs text-muted">Belum ada foto tambahan. Upload beberapa gambar di atas agar background berubah-ubah otomatis (atau akan memakai gambar utama).</span>';
+        return;
+      }
+      box.innerHTML = draftBgSlides.map(function (s, idx) {
+        const src = typeof s === 'string' ? s : (s && s.image);
+        return `
+          <div style="position:relative;width:96px;height:60px;border-radius:8px;overflow:hidden;border:1px solid var(--border);">
+            <img src="${io.escHtml(src)}" alt="Slide BG ${idx + 1}" style="width:100%;height:100%;object-fit:cover;" />
+            <button type="button" data-del-bg-slide="${idx}" style="position:absolute;top:2px;right:2px;background:rgba(180,30,30,0.9);color:#fff;border:none;border-radius:999px;width:20px;height:20px;font-size:12px;cursor:pointer;line-height:1;">&times;</button>
+          </div>
+        `;
+      }).join('');
+      box.querySelectorAll('[data-del-bg-slide]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const i = Number(btn.getAttribute('data-del-bg-slide'));
+          draftBgSlides.splice(i, 1);
+          renderBgSlidesList();
+        });
+      });
+    }
+    renderBgSlidesList();
+
+    const bgModeSel = body.querySelector('#adm-bg-display-mode');
+    const bgSlidesBox = body.querySelector('#adm-bg-slides-box');
+    if (bgModeSel && bgSlidesBox) {
+      bgModeSel.addEventListener('change', function () {
+        draftBgMode = bgModeSel.value;
+        bgSlidesBox.classList.toggle('hidden', draftBgMode !== 'slideshow');
+      });
+    }
+
+    body.querySelector('#adm-bg-slides-add').addEventListener('change', async function (e) {
+      const files = Array.from(e.target.files || []);
+      for (let i = 0; i < files.length; i++) {
+        const res = await io.readAndCompressFile(files[i], 1100, 0.74);
+        draftBgSlides.push({ id: db.uid('BG'), image: res.dataUrl });
+      }
+      renderBgSlidesList();
+      if (files.length) app.toast(files.length + ' foto background ditambahkan. Klik Simpan untuk menerapkan.', 'info');
+    });
+
     body.querySelector('#adm-logo-file').addEventListener('change', async function (e) {
       const f = e.target.files && e.target.files[0];
       if (!f) return;
-      const res = await io.readAndCompressFile(f, 400, 0.85);
+      const res = await io.readAndCompressFile(f, 260, 0.85);
       draftLogo = res.dataUrl;
       body.querySelector('#adm-logo-prev').src = draftLogo;
     });
@@ -309,22 +376,28 @@
     body.querySelector('#adm-bg-file').addEventListener('change', async function (e) {
       const f = e.target.files && e.target.files[0];
       if (!f) return;
-      const res = await io.readAndCompressFile(f, 1600, 0.82);
+      const res = await io.readAndCompressFile(f, 1100, 0.74);
       draftHeroBg = res.dataUrl;
       body.querySelector('#adm-bg-prev').src = draftHeroBg;
+      if (bgModeSel && bgModeSel.value === 'color') {
+        bgModeSel.value = 'single';
+        draftBgMode = 'single';
+      }
       app.toast('Pratinjau background diperbarui. Klik "Simpan Profil, Logo & Background" untuk menerapkan.', 'info');
     });
 
     body.querySelector('#adm-bg-reset').addEventListener('click', function () {
       draftHeroBg = 'assets/images/hero-bg.jpg';
       body.querySelector('#adm-bg-prev').src = draftHeroBg;
+      if (bgModeSel) { bgModeSel.value = 'single'; draftBgMode = 'single'; bgSlidesBox.classList.add('hidden'); }
       app.toast('Background dikembalikan ke gambar bawaan. Klik Simpan untuk menerapkan.', 'info');
     });
 
     body.querySelector('#adm-bg-clear').addEventListener('click', function () {
       draftHeroBg = '';
       body.querySelector('#adm-bg-prev').src = sc.logo;
-      app.toast('Foto background dikosongkan (menggunakan warna/gradasi saja). Klik Simpan untuk menerapkan.', 'info');
+      if (bgModeSel) { bgModeSel.value = 'color'; draftBgMode = 'color'; bgSlidesBox.classList.add('hidden'); }
+      app.toast('Mode warna/gradasi saja dipilih. Klik Simpan untuk menerapkan.', 'info');
     });
 
     body.querySelector('#adm-school-form').addEventListener('submit', async function (e) {
@@ -333,6 +406,9 @@
       const st = db.getState();
       st.school.logo = draftLogo;
       st.school.heroBg = draftHeroBg;
+      st.school.showHeroSlideshow = fd.get('showHeroSlideshow') !== '0';
+      st.school.heroBgDisplayMode = fd.get('heroBgDisplayMode') || draftBgMode || 'single';
+      st.school.heroBgSlides = draftBgSlides;
       st.school.name = String(fd.get('name') || '').trim();
       st.school.tagline = String(fd.get('tagline') || '').trim();
       st.school.nameSize = Math.max(20, Math.min(64, Number(fd.get('nameSize')) || 38));
@@ -550,9 +626,10 @@
           <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
             <h3 style="margin:0;color:var(--primary-dark);">Daftar Pendaftar PPDB (${state.ppdbApplicants.length})</h3>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <button class="btn btn-success btn-sm" id="adm-ppdb-xlsx">📥 Excel</button>
+              <button class="btn btn-success btn-sm" id="adm-ppdb-xlsx">📥 Excel (.xlsx)</button>
               <button class="btn btn-outline btn-sm" id="adm-ppdb-sheets">📊 Google Sheets</button>
               <button class="btn btn-accent btn-sm" id="adm-ppdb-pdf">📄 PDF</button>
+              <button class="btn btn-primary btn-sm" id="adm-ppdb-zip">🗜️ Ekspor Lengkap (.ZIP + Berkas &amp; Kartu)</button>
             </div>
           </div>
           <div class="table-wrap">
@@ -846,9 +923,17 @@
       });
     });
 
-    const headers = ['No Pendaftaran', 'Nama', 'NISN', 'NIK', 'JK', 'Asal Sekolah', 'Jalur', 'HP', 'Orang Tua', 'Status'];
+    const headers = ['No Pendaftaran', 'Tanggal Daftar', 'Jalur', 'Status', 'Nama Lengkap', 'NISN', 'NIK', 'Tempat Lahir', 'Tanggal Lahir', 'JK', 'Asal Sekolah', 'No HP Siswa', 'Alamat', 'Nama Ayah', 'Pekerjaan Ayah', 'HP Ayah', 'Nama Ibu', 'Pekerjaan Ibu', 'Penghasilan'];
     const rows = state.ppdbApplicants.map(function (a) {
-      return [a.regNumber, a.student.fullName, a.student.nisn, a.student.nik, a.student.gender, a.student.originSchool, a.track, a.student.phone, a.parents.fatherName, a.status];
+      const st = a.student || {};
+      const pr = a.parents || {};
+      return [
+        a.regNumber, io.formatDate(a.createdAt), a.track, a.status,
+        st.fullName, st.nisn, st.nik, st.birthPlace, st.birthDate,
+        st.gender, st.originSchool, st.phone, st.address,
+        pr.fatherName, pr.fatherJob, pr.fatherPhone,
+        pr.motherName, pr.motherJob, pr.income
+      ];
     });
     body.querySelector('#adm-ppdb-xlsx').addEventListener('click', function () {
       io.exportExcel('PPDB', headers, rows, 'Rekap_PPDB_MTs_Tanwirul_Qulub');
@@ -858,7 +943,27 @@
       app.toast('CSV Google Sheets diunduh & disalin ke clipboard.', 'success');
     });
     body.querySelector('#adm-ppdb-pdf').addEventListener('click', function () {
-      io.exportTablePDF('Rekap Pendaftar PPDB - ' + state.school.name, state.school.address, headers, rows, 'Rekap_PPDB_MTs_Tanwirul_Qulub', true);
+      const pdfHeaders = ['No Pendaftaran', 'Nama', 'NISN', 'NIK', 'JK', 'Asal Sekolah', 'Jalur', 'HP', 'Orang Tua', 'Status'];
+      const pdfRows = state.ppdbApplicants.map(function (a) {
+        return [a.regNumber, a.student.fullName, a.student.nisn, a.student.nik, a.student.gender, a.student.originSchool, a.track, a.student.phone, a.parents.fatherName, a.status];
+      });
+      io.exportTablePDF('Rekap Pendaftar PPDB - ' + state.school.name, state.school.address, pdfHeaders, pdfRows, 'Rekap_PPDB_MTs_Tanwirul_Qulub', true);
+    });
+    body.querySelector('#adm-ppdb-zip').addEventListener('click', async function () {
+      const btn = body.querySelector('#adm-ppdb-zip');
+      btn.disabled = true;
+      btn.textContent = '⏳ Mengemas ZIP...';
+      try {
+        const res = await io.exportPPDBZipBundle(db.getState(), db, function (msg) {
+          btn.textContent = '⏳ ' + msg.slice(0, 32);
+        });
+        app.toast('Ekspor ZIP lengkap berhasil! (' + res.totalApplicants + ' pendaftar, ' + res.totalFiles + ' file)', 'success');
+      } catch (err) {
+        app.toast('Gagal mengekspor ZIP: ' + err.message, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '🗜️ Ekspor Lengkap (.ZIP + Berkas & Kartu)';
+      }
     });
   }
 
@@ -900,6 +1005,9 @@
       let videoFilePayload = null;
       let existingVideoFileId = existing ? (existing.videoFileId || '') : '';
       const initType = existing && existing.mediaType === 'video' ? 'video' : 'image';
+      let focusX = existing && existing.imageFocus && existing.imageFocus.x != null ? Number(existing.imageFocus.x) : 50;
+      let focusY = existing && existing.imageFocus && existing.imageFocus.y != null ? Number(existing.imageFocus.y) : 50;
+      let focusZoom = existing && existing.imageFocus && existing.imageFocus.zoom != null ? Number(existing.imageFocus.zoom) : 100;
 
       app.openModal(existing ? 'Edit Postingan' : 'Tambah Postingan Baru', `
         <form id="post-edit-form" class="form-stack">
@@ -925,6 +1033,21 @@
             <div class="form-group"><label>Atau Upload File Video (.mp4 / .webm)</label><input type="file" id="post-video-file" accept="video/*" /></div>
           </div>
           <div class="form-group"><label>Gambar Sampul / Thumbnail Video</label><input type="file" id="post-img-file" accept="image/*" /></div>
+          <div class="card card-compact" style="box-shadow:none;background:var(--surface-2);">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+              <strong class="text-xs" style="color:var(--primary-dark);">🖼️ Area Tampilan Sekilas (Geser Gambar Sebelum Publish)</strong>
+              <button type="button" class="btn btn-ghost btn-sm" id="crop-reset" style="min-height:28px;padding:3px 9px;font-size:.74rem;">Reset Tengah</button>
+            </div>
+            <div class="post-crop-stage" id="post-crop-stage">
+              <img id="post-crop-img" src="${io.escHtml(imgData || 'assets/images/kegiatan-1.jpg')}" alt="Preview Area" style="object-position:${focusX}% ${focusY}%;transform:scale(${(focusZoom / 100).toFixed(2)});transform-origin:${focusX}% ${focusY}%;" />
+              <span class="post-crop-hint">✋ Geser gambar di kotak ini</span>
+            </div>
+            <div class="form-grid mt-2" style="gap:8px;">
+              <div class="form-group"><label class="text-xs">Posisi Horizontal (X: <span id="crop-x-val">${focusX}%</span>)</label><input type="range" id="crop-x" min="0" max="100" value="${focusX}" style="min-height:auto;padding:0;" /></div>
+              <div class="form-group"><label class="text-xs">Posisi Vertikal (Y: <span id="crop-y-val">${focusY}%</span>)</label><input type="range" id="crop-y" min="0" max="100" value="${focusY}" style="min-height:auto;padding:0;" /></div>
+              <div class="form-group full"><label class="text-xs">Zoom Tampilan (<span id="crop-zoom-val">${focusZoom}%</span>)</label><input type="range" id="crop-zoom" min="100" max="200" value="${focusZoom}" style="min-height:auto;padding:0;" /></div>
+            </div>
+          </div>
           <div class="form-group"><label>Ringkasan Singkat</label><input name="summary" value="${io.escHtml(existing ? existing.summary : '')}" /></div>
           <div class="form-group"><label>Isi Lengkap *</label><textarea name="content" style="min-height:110px;" required>${io.escHtml(existing ? existing.content : '')}</textarea></div>
           <button type="submit" class="btn btn-primary">Simpan Postingan</button>
@@ -933,13 +1056,60 @@
       setTimeout(function () {
         const typeSel = document.getElementById('post-media-type');
         const vidBox = document.getElementById('post-video-fields');
+        const cropStage = document.getElementById('post-crop-stage');
+        const cropImg = document.getElementById('post-crop-img');
+        const rx = document.getElementById('crop-x');
+        const ry = document.getElementById('crop-y');
+        const rz = document.getElementById('crop-zoom');
+
+        function applyCropPreview() {
+          cropImg.style.objectPosition = focusX + '% ' + focusY + '%';
+          cropImg.style.transformOrigin = focusX + '% ' + focusY + '%';
+          cropImg.style.transform = 'scale(' + (focusZoom / 100).toFixed(2) + ')';
+          document.getElementById('crop-x-val').textContent = focusX + '%';
+          document.getElementById('crop-y-val').textContent = focusY + '%';
+          document.getElementById('crop-zoom-val').textContent = focusZoom + '%';
+          rx.value = focusX;
+          ry.value = focusY;
+          rz.value = focusZoom;
+        }
+
+        rx.addEventListener('input', function () { focusX = Number(rx.value); applyCropPreview(); });
+        ry.addEventListener('input', function () { focusY = Number(ry.value); applyCropPreview(); });
+        rz.addEventListener('input', function () { focusZoom = Number(rz.value); applyCropPreview(); });
+        document.getElementById('crop-reset').addEventListener('click', function () {
+          focusX = 50; focusY = 50; focusZoom = 100;
+          applyCropPreview();
+        });
+
+        let dragging = false, startX = 0, startY = 0, origX = 50, origY = 50;
+        cropStage.addEventListener('pointerdown', function (ev) {
+          dragging = true;
+          startX = ev.clientX;
+          startY = ev.clientY;
+          origX = focusX;
+          origY = focusY;
+          if (cropStage.setPointerCapture) cropStage.setPointerCapture(ev.pointerId);
+        });
+        cropStage.addEventListener('pointermove', function (ev) {
+          if (!dragging) return;
+          const dx = ev.clientX - startX;
+          const dy = ev.clientY - startY;
+          focusX = Math.round(Math.max(0, Math.min(100, origX - dx * 0.45)));
+          focusY = Math.round(Math.max(0, Math.min(100, origY - dy * 0.45)));
+          applyCropPreview();
+        });
+        cropStage.addEventListener('pointerup', function () { dragging = false; });
+        cropStage.addEventListener('pointercancel', function () { dragging = false; });
+
         typeSel.addEventListener('change', function () {
           vidBox.classList.toggle('hidden', typeSel.value !== 'video');
         });
         document.getElementById('post-img-file').addEventListener('change', async function (e) {
           if (e.target.files[0]) {
-            const res = await io.readAndCompressFile(e.target.files[0], 1000, 0.78);
+            const res = await io.readAndCompressFile(e.target.files[0], 960, 0.74);
             imgData = res.dataUrl;
+            cropImg.src = imgData;
           }
         });
         document.getElementById('post-video-file').addEventListener('change', async function (e) {
@@ -974,7 +1144,8 @@
             videoFileId: savedVidId,
             summary: String(fd.get('summary') || '').trim(),
             content: String(fd.get('content')).trim(),
-            image: imgData || state.school.logo
+            image: imgData || state.school.logo,
+            imageFocus: { x: focusX, y: focusY, zoom: focusZoom }
           };
           if (existing) {
             const idx = st.posts.findIndex(function (x) { return x.id === existing.id; });
@@ -982,7 +1153,7 @@
           } else {
             st.posts.unshift(payload);
           }
-          await db.saveState(st);
+          await db.saveState(st, { immediateCloud: true });
           app.closeModal();
           app.toast('Postingan tersimpan.', 'success');
           render();

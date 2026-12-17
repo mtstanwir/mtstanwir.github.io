@@ -1,7 +1,7 @@
 {
   "appName": "MTs Tanwirul Qulub Portal",
-  "version": "1.5.3",
-  "buildDate": "2026-12-16",
-  "notes": "Perbaikan kritis: pengunjung baru tidak menimpa pengaturan Admin/Logo di Firebase, sanitasi array Firebase agar PPDB selalu tampil, dan cache-busting versi aset",
+  "version": "1.6.0",
+  "buildDate": "2026-12-17",
+  "notes": "Favicon & title tab dinamis MTs. TANWIRUL QULUB, loading lebih ringan/cepat, tata letak Hero desktop & HP leluasa melihat background, toggle slideshow & multi-background, crop fokus postingan, dan ekspor PPDB lengkap .ZIP",
   "minAndroidVersion": 24
 }
